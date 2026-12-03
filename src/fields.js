@@ -129,6 +129,13 @@ export const REGISTRATION_FIELDS = [
     ],
   },
   {
+    // 訂餐、準備點心用。過敏或不吃的東西寫在「其他」
+    key: 'diet', label: '飲食習慣', type: 'radio', required: true,
+    group: 'registration', other: true,
+    options: ['葷食', '素食（全素）', '蛋奶素', '鍋邊素'],
+    help: '有食物過敏或不吃的東西，請選「其他」寫下來（例：海鮮過敏、不吃牛肉）',
+  },
+  {
     key: 'reasons', label: '我想報名本活動的原因？', type: 'textarea', required: true,
     group: 'registration', rows: 4,
     help: '多說一點，讓我們更認識你',
@@ -242,6 +249,7 @@ export const EXPORT_COLUMNS = [
   { key: 'guardianRelation', label: '監護人與學生關係' },
   { key: 'guardianPhone', label: '監護人聯絡人電話' },
   { key: 'source', label: '從哪裡得知此活動？' },
+  { key: 'diet', label: '飲食習慣' },
   { key: 'lineId', label: '少年LINE ID' },
   { key: 'reasons', label: '報名本活動的原因' },
   { key: 'commitment', label: '已知悉需加LINE確認' },

@@ -55,7 +55,7 @@ function matches(row) {
   return [
     row.name, row.idNumber, row.school, row.district, row.mobile, row.homePhone,
     row.guardianName, row.guardianPhone, row.lineId, row.email, row.grade,
-    displayValue(row.familyStatus), row.source, displayValue(row.reasons),
+    displayValue(row.familyStatus), row.source, row.diet, displayValue(row.reasons),
   ].join(' ').toLowerCase().includes(q);
 }
 
@@ -85,6 +85,7 @@ function openDetail(row) {
     ['與學生關係', row.guardianRelation],
     ['監護人電話', row.guardianPhone],
     ['從哪裡得知此活動', row.source],
+    ['飲食習慣', row.diet],
     ['同一天的其他活動', clashSummary(row)],
     ['報名原因', displayValue(row.reasons)],
     ['全程參與承諾', displayValue(row.commitment)],
@@ -255,6 +256,25 @@ function renderTable() {
     tableSlot.append(el('p', { class: 'help', style: 'margin:0 0 10px' },
       '📅 這是選天數報名的活動：點名字底下的日期，可以只讓那一天不錄取（再點一次取消）。'
       + '那天他原本是正取的話，那天候補第一位會自動遞補。整個人都不錄取，用右邊的勾。'));
+  }
+
+  // 飲食習慣：訂餐用。葷食只寫人數，其他的（素食、過敏…）把名字列出來
+  const eating = roster.filter((r) => !r.rejected && r.diet);
+  if (eating.length) {
+    const groups = new Map();
+    for (const r of eating) {
+      if (!groups.has(r.diet)) groups.set(r.diet, []);
+      groups.get(r.diet).push(r.name);
+    }
+    const parts = [...groups.entries()]
+      .sort(([a], [b]) => (a === '葷食' ? -1 : b === '葷食' ? 1 : 0))
+      .map(([diet, names]) => (diet === '葷食'
+        ? `葷食 ${names.length} 人`
+        : `${diet} ${names.length} 人（${names.join('、')}）`));
+    tableSlot.append(el('div', { class: 'notice notice-info', style: 'margin:0 0 12px' }, [
+      el('strong', { text: '🍱 飲食習慣（不含不錄取）' }),
+      el('div', { style: 'margin-top:4px', text: parts.join('；') }),
+    ]));
   }
 
   // 監護人資料（保險用）還沒補齊的正取：買保險前要先補
