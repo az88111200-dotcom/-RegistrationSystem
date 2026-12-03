@@ -60,8 +60,9 @@ function questionField(question, index) {
       });
       free.addEventListener('input', () => { if (free.value.trim()) box.checked = true; });
       box.addEventListener('change', () => { if (box.checked) free.focus(); });
-      return el('label', { class: 'choice choice-other survey-other' }, [
-        box, el('span', { text: otherBase(opt) }), free,
+      // 文字框放在 label 外面（iPhone 的 Safari 點 label 裡的文字框，焦點會被搶走）
+      return el('div', { class: 'choice choice-other survey-other' }, [
+        el('label', {}, [box, el('span', { text: otherBase(opt) })]), free,
       ]);
     })));
     if (question.type === 'multi') {

@@ -183,8 +183,13 @@ export function renderField(field, value) {
         type: 'text', name: `${field.key}${OTHER_PREFIX}`, placeholder: '其他（請填寫）',
         value: otherValue,
       });
+      box.setAttribute('aria-label', '其他');
+      free.setAttribute('aria-label', `${field.label}：其他（請填寫）`);
       free.addEventListener('input', () => { box.checked = Boolean(free.value.trim()); });
-      choices.append(el('label', { class: 'choice choice-other' }, [box, free]));
+      box.addEventListener('change', () => { if (box.checked) free.focus(); });
+      // 文字框不能包在 label 裡：iPhone 的 Safari 點文字框會被當成點 label，
+      // 焦點跳回圓圈、鍵盤馬上收起來，看起來就是「不能打字」
+      choices.append(el('div', { class: 'choice choice-other' }, [el('label', {}, [box]), free]));
     }
     wrap.append(choices);
     return wrap;

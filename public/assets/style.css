@@ -427,7 +427,10 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--ink); }
   font-size: .96rem; line-height: 1.4;
 }
 .choice:hover { background: var(--sun-50); }
-.choice input { margin: 0; width: 18px; height: 18px; flex: none; }
+/* 只有圓圈、方框才是 18px —— 「其他」旁邊那格文字框不能被縮成 18px（以前會只剩一個字寬，等於不能填） */
+.choice input[type="radio"], .choice input[type="checkbox"] { margin: 0; width: 18px; height: 18px; flex: none; }
+/* 「其他」那一顆：圓圈（＋選項字）是一個 label，文字框放在 label 外面 */
+.choice-other > label { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; flex: none; }
 .choice:has(input:checked) { background: var(--sun); }
 /* 排課面板：日期欄不用撐滿整行，旁邊的按鈕才排得進同一列 */
 .schedule .row input[type="date"] { width: auto; min-width: 170px; flex: 0 0 auto; }
@@ -471,7 +474,7 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--ink); }
  * 男、女兩個選項加起來還長。改成不成長，維持一個夠打字的寬度就好。
  */
 .choice-other { flex: 0 1 220px; min-width: 160px; }
-.choice-other input[type="text"] { border: 0; border-bottom: 2px solid var(--ink); border-radius: 0; padding: 0 2px; min-height: 0; background: transparent; box-shadow: none; }
+.choice-other input[type="text"] { flex: 1 1 auto; width: auto; min-width: 0; border: 0; border-bottom: 2px solid var(--ink); border-radius: 0; padding: 0 2px; min-height: 0; background: transparent; box-shadow: none; }
 .choice-other input[type="text"]:focus { outline: none; box-shadow: none; }
 
 .grid-2 { display: grid; gap: 0 20px; grid-template-columns: 1fr; }
@@ -982,7 +985,7 @@ dialog .dlg-foot {
 .survey-choices { margin-top: 2px; }
 /* 問卷的「其他」：選項旁邊一條底線讓人知道可以打字 */
 .survey-other { flex: 1 1 240px; }
-.survey-other > span { flex: none; white-space: nowrap; }
+.survey-other > label > span { flex: none; white-space: nowrap; }
 .survey-other input[type="text"] {
   flex: 1 1 auto; min-width: 0; border-bottom: 1px solid var(--line); border-radius: 0; padding: 2px 4px;
   background: transparent; font-weight: 400;
