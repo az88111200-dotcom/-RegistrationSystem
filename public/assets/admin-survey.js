@@ -310,9 +310,14 @@ function peopleTable(results, onReload) {
         el('td', {}, p.preAt
           ? el('span', { class: 'badge badge-open', text: p.preAt.slice(5, 16) })
           : el('span', { class: 'badge badge-closed', text: '未填' })),
-        el('td', {}, p.postAt
-          ? el('span', { class: 'badge badge-open', text: p.postAt.slice(5, 16) })
-          : el('span', { class: 'badge badge-closed', text: '未填' })),
+        el('td', {}, results.perDayPost
+          // 選天數報名：後測一天一份，列出填了哪幾天
+          ? (p.posts?.length
+            ? el('div', { class: 'row', style: 'gap:4px' }, p.posts.map((x) => el('span', { class: 'badge badge-open', title: x.at, text: x.label })))
+            : el('span', { class: 'badge badge-closed', text: '未填' }))
+          : (p.postAt
+            ? el('span', { class: 'badge badge-open', text: p.postAt.slice(5, 16) })
+            : el('span', { class: 'badge badge-closed', text: '未填' }))),
         ...scaleBoth.map((q) => {
           const pre = p.pre?.[q.id];
           const post = p.post?.[q.id];
@@ -328,10 +333,15 @@ function peopleTable(results, onReload) {
             class: 'btn btn-ghost btn-sm', text: '刪前測',
             onClick: () => removeOne(p.preId, `${p.name} 的前測`, onReload),
           }) : null,
-          p.postId ? el('button', {
-            class: 'btn btn-ghost btn-sm', text: '刪後測',
-            onClick: () => removeOne(p.postId, `${p.name} 的後測`, onReload),
-          }) : null,
+          ...(results.perDayPost
+            ? (p.posts || []).map((x) => el('button', {
+              class: 'btn btn-ghost btn-sm', text: `刪 ${x.label.slice(0, 5)} 後測`,
+              onClick: () => removeOne(x.id, `${p.name} ${x.label} 的後測`, onReload),
+            }))
+            : [p.postId ? el('button', {
+              class: 'btn btn-ghost btn-sm', text: '刪後測',
+              onClick: () => removeOne(p.postId, `${p.name} 的後測`, onReload),
+            }) : null]),
         ])),
       ]))),
     ]),
@@ -360,8 +370,12 @@ function answersSection(results) {
   const show = (v) => (Array.isArray(v) ? v.join('、') : String(v ?? '').trim());
   return el('div', {}, qs.map((q) => {
     const phases = q.phase === 'both' ? ['pre', 'post'] : [q.phase];
+    // 選天數報名的後測一天一份：每一天的回答前面標日期
+    const value = (p, ph) => (ph === 'post' && results.perDayPost
+      ? (p.posts || []).map((x) => (show(x.answers?.[q.id]) ? `${x.label}：${show(x.answers[q.id])}` : '')).filter(Boolean).join('\n')
+      : show(p[ph]?.[q.id]));
     const rows = results.people
-      .map((p) => ({ name: p.name, values: phases.map((ph) => show(p[ph]?.[q.id])) }))
+      .map((p) => ({ name: p.name, values: phases.map((ph) => value(p, ph)) }))
       .filter((r) => r.values.some(Boolean));
     return el('div', { class: 'card answer-block' }, [
       el('div', { class: 'answer-q' }, [
@@ -393,20 +407,34 @@ function answersSection(results) {
  * 後測時，報名了卻一堂都沒來的人通常不會填，分開放，不混在「還沒填」裡一直看到；
  * 活動完全沒用簽到的話（大家都 0 堂）就不分，全部算應該要填。
  */
-function progressOf(results, phase) {
-  const filled = results.people.filter((p) => p[phase]);
+function progressOf(results, phase, day = '') {
+  // 選天數報名的後測：一天一份。那一天應該要填的人＝那天正取的＋那天有來簽到的
+  if (phase === 'post' && results.perDayPost) {
+    const d = results.days.find((x) => x.sessionId === day) || results.days[0];
+    const filled = results.people
+      .map((p) => ({ p, x: (p.posts || []).find((y) => y.sessionId === d?.sessionId) }))
+      .filter(({ x }) => x)
+      .map(({ p, x }) => ({ studentId: p.studentId, name: p.name, at: String(x.at || '') }))
+      .sort((a, b) => b.at.localeCompare(a.at));
+    const filledIds = new Set(filled.map((f) => f.studentId));
+    const missing = (d?.roster || []).filter((r) => !filledIds.has(r.studentId))
+      .map((r) => ({ ...r, note: r.attended ? '' : '還沒簽到' }));
+    return { filled, missing, absent: [], total: filled.length + missing.length, rosterSize: d?.roster.length || 0 };
+  }
+  const filled = results.people.filter((p) => p[phase])
+    .map((p) => ({ studentId: p.studentId, name: p.name, at: String(p[`${phase}At`] || '') }));
   const filledIds = new Set(filled.map((p) => p.studentId));
   const roster = results.roster || [];
   const waiting = roster.filter((r) => !filledIds.has(r.studentId));
   const anyAttendance = roster.some((r) => r.attended > 0);
   const absent = phase === 'post' && anyAttendance ? waiting.filter((r) => r.attended === 0) : [];
-  const missing = waiting.filter((r) => !absent.includes(r));
-  const at = (p) => String(p[`${phase}At`] || '');
+  const missing = waiting.filter((r) => !absent.includes(r)).map((r) => ({ ...r, note: r.registered ? '' : '現場參加' }));
   return {
-    filled: [...filled].sort((a, b) => at(b).localeCompare(at(a))), // 最新填的在前面
+    filled: filled.sort((a, b) => b.at.localeCompare(a.at)), // 最新填的在前面
     missing,
     absent,
     total: filled.length + missing.length,
+    rosterSize: roster.length,
   };
 }
 
@@ -420,6 +448,8 @@ function livePanel({ getResults, activity, activityId, base, notice, onRefresh }
   const results = () => getResults();
   // 一進來都先看前測（照課程順序），要看後測再點上面的「後測」
   let phase = 'pre';
+  // 選天數報名的後測：看哪一天（預設今天，沒有就最近過去的那天）
+  let day = getResults().defaultDay || '';
   const panel = el('div', { class: 'card survey-live' });
   const stamp = el('span', { class: 'help', style: 'margin:0' });
   let lastUpdated = new Date();
@@ -453,12 +483,28 @@ function livePanel({ getResults, activity, activityId, base, notice, onRefresh }
   function draw() {
     const r = results();
     const label = PHASE_LABEL[phase];
-    const prog = progressOf(r, phase);
-    const url = surveyUrl(base, activity.slug, phase);
-    const path = `/survey/${encodeURIComponent(activity.slug)}/${phase}`;
+    const perDay = phase === 'post' && r.perDayPost;
+    const dayInfo = perDay ? (r.days.find((x) => x.sessionId === day) || r.days[0]) : null;
+    if (dayInfo) day = dayInfo.sessionId;
+    const prog = progressOf(r, phase, day);
+    // 選天數報名的後測：連結、QR 帶上這一天，少年掃進來就選好了
+    const dayQuery = dayInfo ? `?day=${encodeURIComponent(dayInfo.sessionId)}` : '';
+    const url = surveyUrl(base, activity.slug, phase) + dayQuery;
+    const path = `/survey/${encodeURIComponent(activity.slug)}/${phase}${dayQuery}`;
     const pct = prog.total ? Math.round((prog.filled.length / prog.total) * 100) : 0;
+    const dayTabs = perDay ? el('div', { class: 'row survey-day-tabs' }, [
+      el('span', { class: 'help', style: 'margin:0', text: '後測一天一份，看哪一天：' }),
+      ...r.days.map((d) => {
+        const pg = progressOf(r, 'post', d.sessionId);
+        return el('button', {
+          type: 'button', class: `btn btn-sm${d.sessionId === day ? '' : ' btn-ghost'}`,
+          text: `${d.label}　${pg.filled.length} / ${pg.total}`,
+          onClick: () => { day = d.sessionId; draw(); },
+        });
+      }),
+    ]) : null;
     const tabs = el('div', { class: 'tabs survey-tabs' }, ['pre', 'post'].map((ph) => {
-      const pg = progressOf(r, ph);
+      const pg = progressOf(r, ph, day);
       return el('button', {
         type: 'button', class: 'tab', 'aria-selected': ph === phase ? 'true' : 'false',
         text: `${PHASE_LABEL[ph]}　${pg.filled.length} / ${pg.total || pg.filled.length}`,
@@ -469,16 +515,20 @@ function livePanel({ getResults, activity, activityId, base, notice, onRefresh }
       class: 'btn btn-ghost btn-sm', type: 'button', text: '複製連結',
       onClick: (event) => copyLink(event.currentTarget, url, { idleText: '複製連結' }),
     });
-    panel.replaceChildren(
+    const dayText = dayInfo ? `（${dayInfo.label}）` : '';
+    panel.replaceChildren(...[
       tabs,
+      dayTabs,
       el('div', { class: 'row survey-live-actions' }, [
         toggle(label),
         el('div', { class: 'row', style: 'gap:6px;margin-left:auto' }, [
           el('button', {
             class: 'btn btn-sm', type: 'button', text: '📱 投影 QR',
             onClick: () => showQrDialog({
-              path, title: `${activity.title}　${label}`, big: true,
-              note: `少年掃了就會到${label}。下載的圖片下面會印活動名稱跟網址。`,
+              path, title: `${activity.title}　${label}${dayText}`, big: true,
+              note: dayInfo
+                ? `少年掃了就會到 ${dayInfo.label} 的${label}（已經幫他選好這一天）。下載的圖片下面會印活動名稱跟網址。`
+                : `少年掃了就會到${label}。下載的圖片下面會印活動名稱跟網址。`,
             }),
           }),
           copy,
@@ -488,7 +538,7 @@ function livePanel({ getResults, activity, activityId, base, notice, onRefresh }
       el('div', { class: 'live-progress' }, [
         el('div', { class: 'live-count' }, [
           el('strong', { text: String(prog.filled.length) }),
-          el('span', { text: ` / ${prog.total} 人已填${label}` }),
+          el('span', { text: ` / ${prog.total} 人已填${label}${dayText}` }),
           prog.missing.length
             ? el('span', { class: 'live-left', text: `還差 ${prog.missing.length} 人` })
             : (prog.total ? el('span', { class: 'live-done', text: '🎉 全部都填了' }) : null),
@@ -496,26 +546,25 @@ function livePanel({ getResults, activity, activityId, base, notice, onRefresh }
         el('div', { class: 'live-bar' }, el('div', { style: `width:${pct}%` })),
         stamp,
       ]),
-      r.roster?.length
+      prog.rosterSize
         ? el('div', {}, [
           el('h3', { class: 'live-h', text: `還沒填（${prog.missing.length}）` }),
           prog.missing.length
-            ? el('div', { class: 'name-chips' }, prog.missing.map((m) => nameChip(m.name, 'chip-missing',
-              !m.registered ? '現場參加' : '')))
+            ? el('div', { class: 'name-chips' }, prog.missing.map((m) => nameChip(m.name, 'chip-missing', m.note)))
             : el('p', { class: 'help', style: 'margin:0', text: '沒有了，大家都填好了。' }),
           prog.absent.length
             ? el('p', { class: 'help', style: 'margin:8px 0 0' },
               `另有 ${prog.absent.length} 位報名了但一堂都沒來，沒算在裡面：${prog.absent.map((a) => a.name).join('、')}`)
             : null,
         ])
-        : el('p', { class: 'help', style: 'margin:0' },
-          '這個活動還沒有正取的報名者，也還沒有人簽到，所以對不出誰還沒填。填了的人會列在下面。'),
+        : el('p', { class: 'help', style: 'margin:0' }, dayInfo
+          ? `${dayInfo.label} 還沒有正取的人，也還沒有人簽到，所以對不出誰還沒填。填了的人會列在下面。`
+          : '這個活動還沒有正取的報名者，也還沒有人簽到，所以對不出誰還沒填。填了的人會列在下面。'),
       el('h3', { class: 'live-h', text: `已填（${prog.filled.length}）` }),
       prog.filled.length
-        ? el('div', { class: 'name-chips' }, prog.filled.map((p) => nameChip(p.name, 'chip-done',
-          String(p[`${phase}At`] || '').slice(11, 16))))
+        ? el('div', { class: 'name-chips' }, prog.filled.map((p) => nameChip(p.name, 'chip-done', p.at.slice(11, 16))))
         : el('p', { class: 'help', style: 'margin:0', text: '還沒有人填。' }),
-    );
+    ].filter(Boolean));
     updateStamp();
   }
 
@@ -677,7 +726,13 @@ export async function renderSurvey(container, activityId, notice) {
     const scaleBoth = results.questions.filter((q) => q.type === 'scale' && q.phase === 'both');
     const answers = answersSection(results);
     const blocks = [
-      ['stats', '整體成效（每一題的前後平均）', `前後都填 ${results.counts.both} 人`, [statsTable(results)]],
+      ['stats', '整體成效（每一題的前後平均）', `前後都填 ${results.counts.both} 人`, [
+        results.perDayPost
+          ? el('p', { class: 'help', style: 'margin:0 0 10px' },
+            '這是選天數報名的活動，後測一天一份；有填好幾天的人，用最後填的那一份跟前測比。')
+          : null,
+        statsTable(results),
+      ]],
       ['people', '每個人的前後對照', `${results.people.length} 人填過`, [
         results.people.length && scaleBoth.length
           ? el('p', { class: 'help', style: 'margin:0 0 10px' },

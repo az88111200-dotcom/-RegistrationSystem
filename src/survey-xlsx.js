@@ -29,36 +29,43 @@ function answerText(question, value) {
 
 function phaseSheet(results, phase, label) {
   const questions = results.questions.filter((q) => q.phase === 'both' || q.phase === phase);
-  const people = results.people
-    .filter((p) => p[phase])
-    .sort((a, b) => String(a[`${phase}At`]).localeCompare(String(b[`${phase}At`])));
+  // 選天數報名的後測：一天一份，每一份一列，多一欄「參加日期」
+  const perDay = phase === 'post' && results.perDayPost;
+  const entries = (perDay
+    ? results.people.flatMap((p) => (p.posts || []).map((x) => ({ at: x.at, name: p.name, day: x.label, answers: x.answers })))
+    : results.people.filter((p) => p[phase]).map((p) => ({ at: p[`${phase}At`], name: p.name, day: '', answers: p[phase] })))
+    .sort((a, b) => String(a.at).localeCompare(String(b.at)));
+  const first = perDay ? 4 : 3; // 第一題在第幾欄
 
   const sheet = new Sheet(label, { freezeRows: 1, gridLines: true });
   // A 欄同時放填寫時間和下面百分比表的題目，跟範本一樣開寬一點題目才看得完整
   const hasScale = questions.some((q) => q.type === 'scale');
   const widths = { A: hasScale ? 47.5 : 20, B: 12 };
   sheet.text('A1', '時間戳記', STYLE.sheetHead).text('B1', '姓名', STYLE.sheetHead);
+  if (perDay) { sheet.text('C1', '參加日期', STYLE.sheetHead); widths.C = 14; }
   questions.forEach((q, i) => {
-    const col = columnName(i + 3);
+    const col = columnName(i + first);
     sheet.text(`${col}1`, q.text, STYLE.sheetHead);
     widths[col] = q.type === 'text' ? 30 : 22;
   });
   sheet.widths(widths);
 
-  people.forEach((p, r) => {
+  entries.forEach((e, r) => {
     const row = r + 2;
-    const at = excelDateTime(p[`${phase}At`]);
-    if (at === null) sheet.text(`A${row}`, p[`${phase}At`] || '', STYLE.plain);
+    const at = excelDateTime(e.at);
+    if (at === null) sheet.text(`A${row}`, e.at || '', STYLE.plain);
     else sheet.num(`A${row}`, at, STYLE.dateTime);
-    sheet.text(`B${row}`, p.name, STYLE.plain);
+    sheet.text(`B${row}`, e.name, STYLE.plain);
+    if (perDay) sheet.text(`C${row}`, e.day, STYLE.plain);
     questions.forEach((q, i) => {
-      const text = answerText(q, p[phase][q.id]);
-      if (text) sheet.text(`${columnName(i + 3)}${row}`, text, STYLE.plain);
+      const text = answerText(q, e.answers[q.id]);
+      if (text) sheet.text(`${columnName(i + first)}${row}`, text, STYLE.plain);
     });
   });
+  const people = entries; // 下面的百分比表照每一份算
 
   // 百分比表：只有量表題、而且有人填過才排
-  const scale = questions.map((q, i) => ({ q, col: columnName(i + 3) })).filter(({ q }) => q.type === 'scale');
+  const scale = questions.map((q, i) => ({ q, col: columnName(i + first) })).filter(({ q }) => q.type === 'scale');
   if (!people.length || !scale.length) return sheet;
   const last = people.length + 1;
   const head = last + 2;
@@ -66,7 +73,7 @@ function phaseSheet(results, phase, label) {
   scale.forEach(({ q, col }, k) => {
     const row = head + 1 + k;
     const range = `$${col}$2:$${col}$${last}`;
-    const answers = people.map((p) => answerText(q, p[phase][q.id])).filter(Boolean);
+    const answers = people.map((p) => answerText(q, p.answers[q.id])).filter(Boolean);
     sheet.text(`A${row}`, q.text, STYLE.small);
     SCALE_LABELS.forEach((l, i) => {
       const at = columnName(i + 2);

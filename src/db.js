@@ -315,6 +315,13 @@ CREATE TABLE IF NOT EXISTS survey_responses (
   UNIQUE (activity_id, student_id, phase)
 );
 
+-- 選天數報名的活動：後測是「每一天」各填一份（那天有來的人填那天的），
+-- 所以同一個人同一份問卷可以有好幾筆，用 session_id 分開。其他情況 session_id 是空字串。
+ALTER TABLE survey_responses ADD COLUMN IF NOT EXISTS session_id TEXT NOT NULL DEFAULT '';
+ALTER TABLE survey_responses DROP CONSTRAINT IF EXISTS survey_responses_activity_id_student_id_phase_key;
+CREATE UNIQUE INDEX IF NOT EXISTS survey_responses_one_per_day
+  ON survey_responses (activity_id, student_id, phase, session_id);
+
 CREATE INDEX IF NOT EXISTS survey_responses_activity_idx
   ON survey_responses (activity_id, phase);
 

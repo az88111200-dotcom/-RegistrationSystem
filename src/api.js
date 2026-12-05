@@ -158,6 +158,7 @@ export async function handleApi(req, res, url) {
       name: body.name,
       birthDate: body.birthDate,
       answers: body.answers,
+      sessionId: body.sessionId,
     });
     // 同名的少年不只一位時還沒送出，回 200 讓前台多問一次生日
     if (result.needsBirthDate) return sendJson(res, 200, result);

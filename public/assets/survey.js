@@ -19,6 +19,10 @@ const PHASE_LABEL = { pre: '課前問卷', post: '課後問卷' };
 let form = null;
 /** 同名追問生日時，要把剛剛填好的答案留著，不然整份要重填。 */
 let pendingAnswers = null;
+/** 選天數報名的後測：選的是哪一天（追問生日時也要一起送） */
+let pendingDay = '';
+/** 社工投影的 QR 可以帶 ?day=場次，掃進來就先選好那一天 */
+const presetDay = new URLSearchParams(location.search).get('day') || '';
 
 // ---------------------------------------------------------------- 題目
 
@@ -120,7 +124,7 @@ function renderDone(result) {
     el('div', { style: 'font-size:3rem;line-height:1', text: '✅' }),
     el('h1', { style: 'margin:12px 0 6px;font-size:1.35rem', text: '填寫完成，謝謝你！' }),
     el('p', { style: 'font-size:1.1rem;font-weight:700;margin:0 0 4px', text: result.studentName }),
-    el('p', { class: 'help', text: `${result.activityTitle}　${PHASE_LABEL[result.phase]}` }),
+    el('p', { class: 'help', text: `${result.activityTitle}　${PHASE_LABEL[result.phase]}${result.dayLabel ? `（${result.dayLabel}）` : ''}` }),
     result.replaced
       ? el('div', { class: 'notice notice-info', style: 'margin:18px 0 0;text-align:left' },
         '你之前已經填過這一份了，這次的答案覆蓋掉舊的。')
@@ -154,7 +158,7 @@ function renderBirthDateAsk(message, name) {
       showNotice(notice, 'error', '請選出生年月日。');
       return;
     }
-    await send({ name, birthDate: birth.value, answers: pendingAnswers }, button);
+    await send({ name, birthDate: birth.value, answers: pendingAnswers, sessionId: pendingDay || undefined }, button);
   });
   app.innerHTML = '';
   app.append(el('div', { class: 'page-head' }, [el('h1', { text: '確認一下是哪一位' })]), formEl);
@@ -171,6 +175,7 @@ async function send(payload, button) {
     });
     if (result.needsBirthDate) {
       pendingAnswers = payload.answers;
+      pendingDay = payload.sessionId || '';
       renderBirthDateAsk(result.message, payload.name);
       return;
     }
@@ -190,8 +195,28 @@ function renderForm() {
   });
   const button = el('button', { class: 'btn btn-sun btn-block', type: 'submit', text: '送出問卷' });
 
+  // 選天數報名的後測：一天一份，先選是哪一天（預設今天；社工的 QR 會直接帶好那一天）
+  let daySelect = null;
+  if (form.days) {
+    daySelect = el('select', { id: 'sv_day', name: 'sessionId' });
+    const picked = form.days.some((d) => d.sessionId === presetDay) ? presetDay : form.defaultDay;
+    for (const d of form.days) {
+      const option = el('option', { value: d.sessionId, text: d.label });
+      if (d.sessionId === picked) option.selected = true;
+      daySelect.append(option);
+    }
+  }
+
   const formEl = el('form', { novalidate: true }, [
     el('div', { class: 'card' }, [
+      daySelect ? el('div', { class: 'field' }, [
+        el('label', { for: 'sv_day' }, [
+          el('span', { text: '你參加的是哪一天？' }),
+          el('span', { class: 'req', text: '*' }),
+          el('span', { class: 'help', text: '每一天的課都要各填一次' }),
+        ]),
+        daySelect,
+      ]) : null,
       el('div', { class: 'field', style: 'margin-bottom:0' }, [
         el('label', { for: 'sv_name' }, [
           el('span', { text: '姓名' }),
@@ -200,7 +225,7 @@ function renderForm() {
         ]),
         nameInput,
       ]),
-    ]),
+    ].filter(Boolean)),
     ...form.questions.map(questionField),
     button,
   ]);
@@ -214,7 +239,7 @@ function renderForm() {
       nameInput.focus();
       return;
     }
-    await send({ name, answers: collect(formEl) }, button);
+    await send({ name, answers: collect(formEl), sessionId: daySelect ? daySelect.value : undefined }, button);
   });
 
   app.innerHTML = '';
@@ -223,7 +248,9 @@ function renderForm() {
       el('h1', { text: `${form.activity.title}　${PHASE_LABEL[phase]}` }),
       el('p', {}, phase === 'pre'
         ? '上課前先填這一份，讓我們知道你現在的狀況。沒有標準答案，照你真正的感覺選就好。'
-        : '課程結束了，再填一次同樣的問題，就看得出這段時間你的變化。謝謝你的參與！'),
+        : form.days
+          ? '今天的課結束了，填一下今天的回饋。有來好幾天的話，每一天都要各填一次。謝謝你的參與！'
+          : '課程結束了，再填一次同樣的問題，就看得出這段時間你的變化。謝謝你的參與！'),
     ]),
     formEl,
   );

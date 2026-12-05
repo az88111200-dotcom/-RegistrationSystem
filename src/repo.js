@@ -1362,18 +1362,20 @@ export async function replaceActivityQuestions(activityId, picks) {
 /** 送出一份作答。同一個人同一份重填就是覆蓋。 */
 export async function upsertResponse(r) {
   await query(
-    `INSERT INTO survey_responses (id, activity_id, student_id, phase, answers, submitted_at)
-     VALUES ($1,$2,$3,$4,$5::jsonb,$6)
-     ON CONFLICT (activity_id, student_id, phase)
+    `INSERT INTO survey_responses (id, activity_id, student_id, phase, answers, submitted_at, session_id)
+     VALUES ($1,$2,$3,$4,$5::jsonb,$6,$7)
+     ON CONFLICT (activity_id, student_id, phase, session_id)
      DO UPDATE SET answers = EXCLUDED.answers, submitted_at = EXCLUDED.submitted_at`,
-    [r.id, r.activityId, r.studentId, r.phase, JSON.stringify(r.answers || {}), r.submittedAt],
+    [r.id, r.activityId, r.studentId, r.phase, JSON.stringify(r.answers || {}), r.submittedAt, r.sessionId || ''],
   );
 }
 
-export async function findResponse(activityId, studentId, phase) {
+/** sessionId：選天數報名的後測是哪一天的（其他情況空字串）。 */
+export async function findResponse(activityId, studentId, phase, sessionId = '') {
   const { rows } = await query(
-    'SELECT * FROM survey_responses WHERE activity_id = $1 AND student_id = $2 AND phase = $3',
-    [activityId, studentId, phase],
+    `SELECT * FROM survey_responses
+     WHERE activity_id = $1 AND student_id = $2 AND phase = $3 AND session_id = $4`,
+    [activityId, studentId, phase, sessionId || ''],
   );
   const row = rows[0];
   return row ? { ...row, answers: row.answers || {}, submittedAt: row.submitted_at } : null;
@@ -1409,11 +1411,12 @@ export async function surveyRoster(activityId) {
 
 export async function responsesOfActivity(activityId) {
   const { rows } = await query(
-    `SELECT r.*, s.name
+    `SELECT r.*, s.name, ss.session_date
      FROM survey_responses r
      JOIN students s ON s.id = r.student_id
+     LEFT JOIN sessions ss ON ss.id = NULLIF(r.session_id, '')
      WHERE r.activity_id = $1
-     ORDER BY s.name, r.phase`,
+     ORDER BY s.name, r.phase, ss.session_date NULLS FIRST`,
     [activityId],
   );
   return rows.map((r) => ({
@@ -1423,7 +1426,37 @@ export async function responsesOfActivity(activityId) {
     phase: r.phase,
     answers: r.answers || {},
     submittedAt: r.submitted_at,
+    sessionId: r.session_id || '',
+    sessionDate: r.session_date || '',
   }));
+}
+
+/**
+ * 選天數報名的後測：每一天「應該要填」的人＝那天正取的，加上那天有來簽到的。
+ * 回傳 Map：場次 → [{ studentId, name, attended }]。
+ */
+export async function surveyDayRoster(activityId) {
+  const { rows } = await query(
+    `SELECT x.session_id, s.id AS student_id, s.name, bool_or(x.attended) AS attended
+     FROM (
+       SELECT d.session_id, r.student_id, FALSE AS attended
+       FROM registration_days d JOIN registrations r ON r.id = d.registration_id
+       WHERE r.activity_id = $1 AND r.status <> 'rejected' AND d.status = 'confirmed'
+       UNION ALL
+       SELECT t.session_id, t.student_id, TRUE
+       FROM attendances t JOIN sessions ss ON ss.id = t.session_id
+       WHERE ss.activity_id = $1
+     ) x JOIN students s ON s.id = x.student_id
+     GROUP BY x.session_id, s.id, s.name
+     ORDER BY s.name`,
+    [activityId],
+  );
+  const map = new Map();
+  for (const r of rows) {
+    if (!map.has(r.session_id)) map.set(r.session_id, []);
+    map.get(r.session_id).push({ studentId: r.student_id, name: r.name, attended: r.attended === true });
+  }
+  return map;
 }
 
 export async function deleteResponse(id) {

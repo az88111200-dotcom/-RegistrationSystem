@@ -83,8 +83,13 @@ export function surveyCsv(results) {
     }
   }
 
+  // 選天數報名：後測一天一份，這裡的「後測」是最後填的那一份，另外寫出填了哪幾天
+  if (results.perDayPost) columns.splice(4, 0, { key: 'postDays', label: '後測填了哪幾天' });
   const rows = results.people.map((p, i) => {
-    const row = { seq: i + 1, name: p.name, preAt: p.preAt, postAt: p.postAt };
+    const row = {
+      seq: i + 1, name: p.name, preAt: p.preAt, postAt: p.postAt,
+      postDays: results.perDayPost ? (p.posts || []).map((x) => x.label).join('、') : '',
+    };
     for (const q of results.questions) {
       const pre = p.pre?.[q.id];
       const post = p.post?.[q.id];

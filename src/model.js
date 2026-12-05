@@ -2476,6 +2476,24 @@ function questionsForPhase(questions, phase) {
  * 前台要填的那份問卷。
  * 沒挑題、或那一份沒開放時，前台要看得到明確的原因，不要只是一片空白。
  */
+/**
+ * 選天數報名、而且不只一天的活動，後測是「一天一份」：那天有來的人填那天的。
+ * 回傳那幾天（沒有就回 null，代表後測照舊一人一份）。
+ */
+async function perDayPostSessions(activity, phase) {
+  if (phase !== 'post' || !activity.pickDays) return null;
+  const sessions = await repo.sessionsOf(activity.id);
+  return sessions.length > 1 ? sessions : null;
+}
+
+/** 預設選哪一天：今天有課就今天，不然最近過去的那一天，都沒有就第一天。 */
+function defaultSessionId(sessions, today = todayInTaipei()) {
+  const todays = sessions.find((ss) => ss.date === today);
+  if (todays) return todays.id;
+  const past = sessions.filter((ss) => ss.date < today);
+  return (past[past.length - 1] || sessions[0]).id;
+}
+
 export async function surveyForm(slugOrId, phase) {
   if (!PHASES.includes(phase)) throw notFound('找不到這份問卷。');
   const activity = await repo.findActivityRow(slugOrId);
@@ -2484,9 +2502,13 @@ export async function surveyForm(slugOrId, phase) {
   const all = await repo.questionsOfActivity(activity.id);
   const questions = questionsForPhase(all, phase);
   const open = phase === 'pre' ? activity.preSurveyOpen : activity.postSurveyOpen;
+  const days = await perDayPostSessions(activity, phase);
   return {
     activity: { title: activity.title, slug: activity.slug, eventDate: activity.eventDate },
     phase,
+    // 選天數報名的後測：要先選「你參加的是哪一天」
+    days: days ? days.map((ss) => ({ sessionId: ss.id, label: dayLabel(ss.date), date: ss.date })) : null,
+    defaultDay: days ? defaultSessionId(days) : '',
     open: open === true && questions.length > 0,
     hasQuestions: questions.length > 0,
     scaleLabels: SCALE_LABELS,
@@ -2546,7 +2568,7 @@ function cleanAnswers(questions, raw) {
  * 認人的方式跟簽到一樣：只問姓名，同名的人太多才追問生日。
  * 現場一群少年排隊填，欄位愈少愈好。
  */
-export async function submitSurvey({ slugOrId, phase, name, birthDate, idNumber, answers }) {
+export async function submitSurvey({ slugOrId, phase, name, birthDate, idNumber, answers, sessionId = '' }) {
   if (!PHASES.includes(phase)) throw notFound('找不到這份問卷。');
   const activity = await repo.findActivityRow(slugOrId);
   if (!activity) throw notFound('找不到這個活動。');
@@ -2570,12 +2592,21 @@ export async function submitSurvey({ slugOrId, phase, name, birthDate, idNumber,
     throw badRequest(`還有題目沒有作答：${missing.slice(0, 3).join('、')}${missing.length > 3 ? '…' : ''}`);
   }
 
-  const existing = await repo.findResponse(activity.id, resolved.student.id, phase);
+  // 選天數報名的後測：一天一份，要說是哪一天的
+  const days = await perDayPostSessions(activity, phase);
+  let day = null;
+  if (days) {
+    day = days.find((ss) => ss.id === String(sessionId || ''));
+    if (!day) throw badRequest('請選你參加的是哪一天。');
+  }
+
+  const existing = await repo.findResponse(activity.id, resolved.student.id, phase, day?.id || '');
   await repo.upsertResponse({
     id: existing?.id || newId(),
     activityId: activity.id,
     studentId: resolved.student.id,
     phase,
+    sessionId: day?.id || '',
     answers: clean,
     submittedAt: nowInTaipei(),
   });
@@ -2584,6 +2615,7 @@ export async function submitSurvey({ slugOrId, phase, name, birthDate, idNumber,
     studentName: resolved.student.name,
     activityTitle: activity.title,
     phase,
+    dayLabel: day ? dayLabel(day.date) : '',
     // 重填會覆蓋，前台要講清楚，不然少年會以為自己交了兩份
     replaced: Boolean(existing),
   };
@@ -2602,18 +2634,24 @@ export async function surveyResults(slugOrId) {
   const activity = await repo.findActivityRow(slugOrId);
   if (!activity) throw notFound('找不到這個活動。');
 
-  const [questions, responses, roster] = await Promise.all([
+  const [questions, responses, roster, days] = await Promise.all([
     repo.questionsOfActivity(activity.id),
     repo.responsesOfActivity(activity.id),
     repo.surveyRoster(activity.id),
+    perDayPostSessions(activity, 'post'),
   ]);
 
+  // 選天數報名：一個人可能有好幾份後測（一天一份）。前後對照用最後填的那一份
   const byStudent = new Map();
   for (const r of responses) {
     if (!byStudent.has(r.studentId)) {
-      byStudent.set(r.studentId, { studentId: r.studentId, name: r.name, pre: null, post: null });
+      byStudent.set(r.studentId, { studentId: r.studentId, name: r.name, pre: null, post: null, posts: [] });
     }
-    byStudent.get(r.studentId)[r.phase] = r;
+    const p = byStudent.get(r.studentId);
+    if (r.phase === 'post') {
+      p.posts.push(r);
+      if (!p.post || String(r.submittedAt) > String(p.post.submittedAt)) p.post = r;
+    } else p[r.phase] = r;
   }
   const people = [...byStudent.values()].sort((a, b) => a.name.localeCompare(b.name, 'zh-Hant'));
   const bothCount = people.filter((p) => p.pre && p.post).length;
@@ -2654,6 +2692,15 @@ export async function surveyResults(slugOrId) {
     scaleLabels: SCALE_LABELS,
     // 應該要填的人（正取＋有來簽到的），後台拿來對「誰還沒填」
     roster,
+    // 選天數報名：後測一天一份。每一天應該要填的人＝那天正取的＋那天有來簽到的
+    perDayPost: Boolean(days),
+    days: days ? await (async () => {
+      const dayRoster = await repo.surveyDayRoster(activity.id);
+      return days.map((ss) => ({
+        sessionId: ss.id, label: dayLabel(ss.date), date: ss.date, roster: dayRoster.get(ss.id) || [],
+      }));
+    })() : [],
+    defaultDay: days ? defaultSessionId(days) : '',
     counts: {
       pre: people.filter((p) => p.pre).length,
       post: people.filter((p) => p.post).length,
@@ -2669,6 +2716,12 @@ export async function surveyResults(slugOrId) {
       post: p.post?.answers || null,
       preId: p.pre?.id || '',
       postId: p.post?.id || '',
+      // 選天數報名的每一份後測（哪一天、什麼時候填的）
+      posts: p.posts.map((r) => ({
+        // 改成一天一份之前就填好的後測沒有日期
+        id: r.id, sessionId: r.sessionId, label: r.sessionDate ? dayLabel(r.sessionDate) : '未分日期',
+        at: r.submittedAt, answers: r.answers,
+      })),
     })),
   };
 }

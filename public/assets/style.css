@@ -1621,3 +1621,6 @@ td.cell-blocked { background: #9a9a9a; border-color: #8a8a8a; }
 .venue-notice strong { color: var(--ink); font-family: var(--font-display); font-weight: 400; }
 .eq-grid { background: var(--paper); }
 .eq-title { color: var(--ink); font-family: var(--font-display); font-weight: 400; }
+
+/* 前後測填寫進度：選天數報名的後測，一天一顆按鈕切換 */
+.survey-day-tabs { gap: 6px; margin: 4px 0 12px; align-items: center; }
