@@ -115,8 +115,17 @@ function dayContent(data, { showEmptyRooms }) {
     return nodes;
   }
   for (const room of calendar.rooms) {
-    // 整棟一起借（全館）的時段，每個空間都算被佔用
+    // 整棟一起借（全館）的時段，每個空間都算被佔用。
+    // 同一件事常常同時登記在「這個空間」和「全館」（活動勾了全部空間＋全館、或活動＋社工鎖全館），
+    // 一樣的時間、一樣的名稱只列一次，不然每個空間都會出現兩行一模一樣的
+    const seen = new Set();
     const items = booked.filter((i) => i.venueName === room.name || i.venueName === '全館')
+      .filter((i) => {
+        const key = `${i.startTime}|${i.endTime}|${i.who}`;
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      })
       .sort((a, b) => a.startTime.localeCompare(b.startTime));
     if (!items.length && !showEmptyRooms) continue;
     nodes.push(el('div', { class: 'bk-room-row', style: `--f:${roomColor(room.name)}` }, [
