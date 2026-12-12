@@ -221,7 +221,7 @@ function renderForm() {
         el('label', { for: 'sv_name' }, [
           el('span', { text: '姓名' }),
           el('span', { class: 'req', text: '*' }),
-          el('span', { class: 'help', text: '填報名時用的名字就好' }),
+          el('span', { class: 'help', text: form.guests ? '寫你的名字就好，沒報名過也可以填' : '填報名時用的名字就好' }),
         ]),
         nameInput,
       ]),

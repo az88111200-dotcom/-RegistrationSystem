@@ -325,6 +325,15 @@ CREATE UNIQUE INDEX IF NOT EXISTS survey_responses_one_per_day
 CREATE INDEX IF NOT EXISTS survey_responses_activity_idx
   ON survey_responses (activity_id, phase);
 
+-- 沒報名過任何活動的人也能填前後測（每個活動自己決定要不要開放，activities.survey_guests）。
+-- 這種人系統裡沒有學生資料，只記他填的姓名（guest_name），student_id 留空；
+-- 不另外建一筆學生，才不會跑進學生總表、月報的人數。同一個姓名重填一樣是覆蓋。
+ALTER TABLE survey_responses ALTER COLUMN student_id DROP NOT NULL;
+ALTER TABLE survey_responses ADD COLUMN IF NOT EXISTS guest_name TEXT NOT NULL DEFAULT '';
+CREATE UNIQUE INDEX IF NOT EXISTS survey_responses_guest_one_per_day
+  ON survey_responses (activity_id, guest_name, phase, session_id) WHERE student_id IS NULL;
+ALTER TABLE activities ADD COLUMN IF NOT EXISTS survey_guests BOOLEAN NOT NULL DEFAULT FALSE;
+
 -- 前後測各自可以獨立開關：上課前開前測，最後一堂再開後測。
 ALTER TABLE activities ADD COLUMN IF NOT EXISTS pre_survey_open  BOOLEAN NOT NULL DEFAULT FALSE;
 ALTER TABLE activities ADD COLUMN IF NOT EXISTS post_survey_open BOOLEAN NOT NULL DEFAULT FALSE;

@@ -1473,6 +1473,7 @@ td.cell-blocked { background: #9a9a9a; border-color: #8a8a8a; }
 .survey-live { padding: 18px 20px; }
 .survey-tabs { margin: 0 0 12px; }
 .survey-live-actions { align-items: center; gap: 10px; margin: 0 0 14px; }
+.survey-toggles { display: flex; flex-direction: column; gap: 2px; }
 .survey-live .choice-off span { color: var(--danger); font-weight: 700; }
 .live-progress { margin: 0 0 12px; }
 .live-count { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }

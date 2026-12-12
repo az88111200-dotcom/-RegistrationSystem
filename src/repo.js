@@ -46,6 +46,8 @@ export function rowToActivity(row) {
     dayStats: Array.isArray(row.day_stats) ? row.day_stats : [],
     staff: row.staff || '',
     preSurveyOpen: row.pre_survey_open === true,
+    // 沒報名過的人也可以填前後測（只記姓名）
+    surveyGuests: row.survey_guests === true,
     postSurveyOpen: row.post_survey_open === true,
     minAge: Number(row.min_age) || 0,
     maxAge: Number(row.max_age) || 0,
@@ -196,16 +198,16 @@ export async function insertActivity(a) {
         gathering_place, capacity, registration_deadline, contact, closed,
         program_category, service_type, sub_category, created_at,
         waitlist_open, waitlist_capacity, unlisted, min_age, max_age,
-        pre_survey_open, post_survey_open, is_club, staff, pick_days)
+        pre_survey_open, post_survey_open, is_club, staff, pick_days, survey_guests)
      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,NULLIF($11,'')::date,
-             $12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27)`,
+             $12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28)`,
     [a.id, a.slug, a.title, a.summary, a.description, a.eventDate, a.eventTime,
       a.location, a.gatheringPlace, a.capacity, a.registrationDeadline, a.contact,
       a.closed, a.programCategory, a.serviceType, a.subCategory, a.createdAt,
       a.waitlistOpen !== false, Number(a.waitlistCapacity) || 0, a.unlisted === true,
       Number(a.minAge) || 0, Number(a.maxAge) || 0,
       a.preSurveyOpen === true, a.postSurveyOpen === true, a.isClub === true,
-      a.staff || '', a.pickDays === true],
+      a.staff || '', a.pickDays === true, a.surveyGuests === true],
   );
   return findActivityRow(a.id);
 }
@@ -220,7 +222,7 @@ export async function updateActivityRow(id, a) {
        waitlist_open = $17, waitlist_capacity = $18, unlisted = $19,
        min_age = $20, max_age = $21,
        pre_survey_open = $22, post_survey_open = $23, is_club = $24, staff = $25,
-       pick_days = $26
+       pick_days = $26, survey_guests = $27
      WHERE id = $1`,
     [id, a.slug, a.title, a.summary, a.description, a.eventDate, a.eventTime,
       a.location, a.gatheringPlace, a.capacity, a.registrationDeadline, a.contact,
@@ -228,7 +230,7 @@ export async function updateActivityRow(id, a) {
       a.waitlistOpen !== false, Number(a.waitlistCapacity) || 0, a.unlisted === true,
       Number(a.minAge) || 0, Number(a.maxAge) || 0,
       a.preSurveyOpen === true, a.postSurveyOpen === true, a.isClub === true,
-      a.staff || '', a.pickDays === true],
+      a.staff || '', a.pickDays === true, a.surveyGuests === true],
   );
   return findActivityRow(id);
 }
@@ -1361,6 +1363,17 @@ export async function replaceActivityQuestions(activityId, picks) {
 
 /** 送出一份作答。同一個人同一份重填就是覆蓋。 */
 export async function upsertResponse(r) {
+  if (!r.studentId) {
+    // 沒報名過的人：照姓名認
+    await query(
+      `INSERT INTO survey_responses (id, activity_id, student_id, guest_name, phase, answers, submitted_at, session_id)
+       VALUES ($1,$2,NULL,$3,$4,$5::jsonb,$6,$7)
+       ON CONFLICT (activity_id, guest_name, phase, session_id) WHERE student_id IS NULL
+       DO UPDATE SET answers = EXCLUDED.answers, submitted_at = EXCLUDED.submitted_at`,
+      [r.id, r.activityId, r.guestName, r.phase, JSON.stringify(r.answers || {}), r.submittedAt, r.sessionId || ''],
+    );
+    return;
+  }
   await query(
     `INSERT INTO survey_responses (id, activity_id, student_id, phase, answers, submitted_at, session_id)
      VALUES ($1,$2,$3,$4,$5::jsonb,$6,$7)
@@ -1368,6 +1381,17 @@ export async function upsertResponse(r) {
      DO UPDATE SET answers = EXCLUDED.answers, submitted_at = EXCLUDED.submitted_at`,
     [r.id, r.activityId, r.studentId, r.phase, JSON.stringify(r.answers || {}), r.submittedAt, r.sessionId || ''],
   );
+}
+
+/** 沒報名過的人填的那一份（照姓名找）。 */
+export async function findGuestResponse(activityId, guestName, phase, sessionId = '') {
+  const { rows } = await query(
+    `SELECT * FROM survey_responses
+     WHERE activity_id = $1 AND student_id IS NULL AND guest_name = $2 AND phase = $3 AND session_id = $4`,
+    [activityId, guestName, phase, sessionId || ''],
+  );
+  const row = rows[0];
+  return row ? { ...row, answers: row.answers || {}, submittedAt: row.submitted_at } : null;
 }
 
 /** sessionId：選天數報名的後測是哪一天的（其他情況空字串）。 */
@@ -1411,17 +1435,19 @@ export async function surveyRoster(activityId) {
 
 export async function responsesOfActivity(activityId) {
   const { rows } = await query(
-    `SELECT r.*, s.name, ss.session_date
+    `SELECT r.*, COALESCE(s.name, r.guest_name) AS name, ss.session_date
      FROM survey_responses r
-     JOIN students s ON s.id = r.student_id
+     LEFT JOIN students s ON s.id = r.student_id
      LEFT JOIN sessions ss ON ss.id = NULLIF(r.session_id, '')
      WHERE r.activity_id = $1
-     ORDER BY s.name, r.phase, ss.session_date NULLS FIRST`,
+     ORDER BY 2, r.phase, ss.session_date NULLS FIRST`,
     [activityId],
   );
   return rows.map((r) => ({
     id: r.id,
-    studentId: r.student_id,
+    // 沒報名過的人沒有學生編號，用姓名當代號（前後測照這個配對）
+    studentId: r.student_id || `guest:${r.guest_name}`,
+    guest: !r.student_id,
     name: r.name,
     phase: r.phase,
     answers: r.answers || {},

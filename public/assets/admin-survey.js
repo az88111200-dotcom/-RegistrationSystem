@@ -306,7 +306,10 @@ function peopleTable(results, onReload) {
         el('th', { text: '操作' }),
       ])),
       el('tbody', {}, results.people.map((p) => el('tr', {}, [
-        el('td', { style: 'font-weight:700', text: p.name }),
+        el('td', { style: 'font-weight:700' }, [
+          el('span', { text: p.name }),
+          p.guest ? el('small', { class: 'help', style: 'display:block;margin:0;font-weight:400', text: '沒報名過（只有姓名）' }) : null,
+        ]),
         el('td', {}, p.preAt
           ? el('span', { class: 'badge badge-open', text: p.preAt.slice(5, 16) })
           : el('span', { class: 'badge badge-closed', text: '未填' })),
@@ -414,7 +417,7 @@ function progressOf(results, phase, day = '') {
     const filled = results.people
       .map((p) => ({ p, x: (p.posts || []).find((y) => y.sessionId === d?.sessionId) }))
       .filter(({ x }) => x)
-      .map(({ p, x }) => ({ studentId: p.studentId, name: p.name, at: String(x.at || '') }))
+      .map(({ p, x }) => ({ studentId: p.studentId, name: p.name, guest: p.guest, at: String(x.at || '') }))
       .sort((a, b) => b.at.localeCompare(a.at));
     const filledIds = new Set(filled.map((f) => f.studentId));
     const missing = (d?.roster || []).filter((r) => !filledIds.has(r.studentId))
@@ -422,7 +425,7 @@ function progressOf(results, phase, day = '') {
     return { filled, missing, absent: [], total: filled.length + missing.length, rosterSize: d?.roster.length || 0 };
   }
   const filled = results.people.filter((p) => p[phase])
-    .map((p) => ({ studentId: p.studentId, name: p.name, at: String(p[`${phase}At`] || '') }));
+    .map((p) => ({ studentId: p.studentId, name: p.name, guest: p.guest, at: String(p[`${phase}At`] || '') }));
   const filledIds = new Set(filled.map((p) => p.studentId));
   const roster = results.roster || [];
   const waiting = roster.filter((r) => !filledIds.has(r.studentId));
@@ -475,6 +478,29 @@ function livePanel({ getResults, activity, activityId, base, notice, onRefresh }
     return el('label', { class: `choice${box.checked ? '' : ' choice-off'}` }, [box, el('span', { text: box.checked ? `${label}開放填寫中` : `${label}還沒開放（勾起來才能填）` })]);
   };
 
+  // 這個活動沒報名過的人也可以填嗎（前測後測一起）
+  const guestToggle = () => {
+    const box = el('input', { type: 'checkbox' });
+    box.checked = activity.surveyGuests === true;
+    box.addEventListener('change', async () => {
+      try {
+        hideNotice(notice);
+        await api(`/api/admin/activities/${activityId}`, { method: 'PATCH', body: { surveyGuests: box.checked } });
+        activity.surveyGuests = box.checked;
+        showNotice(notice, 'ok', box.checked
+          ? '已開放：沒報名過的人也可以填（只記姓名，不會建學生資料、不算進月報人數）。'
+          : '已關閉：只有報名過培力園活動的人可以填。');
+        draw();
+      } catch (err) {
+        box.checked = !box.checked;
+        showNotice(notice, 'error', err.message);
+      }
+    });
+    return el('label', { class: 'choice survey-guest-toggle' }, [box, el('span', {
+      text: box.checked ? '沒報名過的人也可以填（只記姓名）' : '沒報名過的人也可以填（勾起來才開放）',
+    })]);
+  };
+
   const nameChip = (name, cls, note = '') => el('span', { class: `name-chip ${cls}` }, [
     el('span', { text: name }),
     note ? el('small', { text: note }) : null,
@@ -520,7 +546,7 @@ function livePanel({ getResults, activity, activityId, base, notice, onRefresh }
       tabs,
       dayTabs,
       el('div', { class: 'row survey-live-actions' }, [
-        toggle(label),
+        el('div', { class: 'survey-toggles' }, [toggle(label), guestToggle()]),
         el('div', { class: 'row', style: 'gap:6px;margin-left:auto' }, [
           el('button', {
             class: 'btn btn-sm', type: 'button', text: '📱 投影 QR',
@@ -562,7 +588,7 @@ function livePanel({ getResults, activity, activityId, base, notice, onRefresh }
           : '這個活動還沒有正取的報名者，也還沒有人簽到，所以對不出誰還沒填。填了的人會列在下面。'),
       el('h3', { class: 'live-h', text: `已填（${prog.filled.length}）` }),
       prog.filled.length
-        ? el('div', { class: 'name-chips' }, prog.filled.map((p) => nameChip(p.name, 'chip-done', p.at.slice(11, 16))))
+        ? el('div', { class: 'name-chips' }, prog.filled.map((p) => nameChip(p.name, 'chip-done', p.at.slice(11, 16) + (p.guest ? '・沒報名過' : ''))))
         : el('p', { class: 'help', style: 'margin:0', text: '還沒有人填。' }),
     ].filter(Boolean));
     updateStamp();

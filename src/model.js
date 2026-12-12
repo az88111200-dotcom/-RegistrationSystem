@@ -316,6 +316,8 @@ function cleanActivityInput(input) {
   // 前後測各自獨立開關：上課前開前測，最後一堂再開後測
   if (input.preSurveyOpen !== undefined) out.preSurveyOpen = Boolean(input.preSurveyOpen);
   if (input.postSurveyOpen !== undefined) out.postSurveyOpen = Boolean(input.postSurveyOpen);
+  // 沒報名過任何活動的人也可以填前後測（只記姓名，不建學生資料）
+  if (input.surveyGuests !== undefined) out.surveyGuests = Boolean(input.surveyGuests);
   for (const key of ['minAge', 'maxAge']) {
     if (input[key] === undefined) continue;
     const n = Number(input[key]);
@@ -397,6 +399,7 @@ export async function createActivity(input) {
     staff: data.staff ?? '',
     preSurveyOpen: data.preSurveyOpen ?? false,
     postSurveyOpen: data.postSurveyOpen ?? false,
+    surveyGuests: data.surveyGuests ?? false,
     minAge: data.minAge ?? 0,
     maxAge: data.maxAge ?? 0,
     createdAt: nowInTaipei(),
@@ -2509,6 +2512,8 @@ export async function surveyForm(slugOrId, phase) {
     // 選天數報名的後測：要先選「你參加的是哪一天」
     days: days ? days.map((ss) => ({ sessionId: ss.id, label: dayLabel(ss.date), date: ss.date })) : null,
     defaultDay: days ? defaultSessionId(days) : '',
+    // 沒報名過的人也可以填（姓名欄的說明要跟著改）
+    guests: activity.surveyGuests === true,
     open: open === true && questions.length > 0,
     hasQuestions: questions.length > 0,
     scaleLabels: SCALE_LABELS,
@@ -2582,9 +2587,16 @@ export async function submitSurvey({ slugOrId, phase, name, birthDate, idNumber,
 
   const cleanName = toHalfWidth(String(name || '')).replace(/\s+/g, ' ').trim();
   if (!cleanName) throw badRequest('請輸入你的姓名。');
-  const resolved = await resolveStudentForCheckin({
-    activityId: activity.id, name: cleanName, birthDate, idNumber,
-  });
+  let resolved;
+  try {
+    resolved = await resolveStudentForCheckin({
+      activityId: activity.id, name: cleanName, birthDate, idNumber,
+    });
+  } catch (err) {
+    // 系統查不到這個名字：活動有開放「沒報名過的人也可以填」就照姓名收下
+    if (!activity.surveyGuests || (await repo.findStudentsByName(cleanName)).length) throw err;
+    resolved = { guest: true, student: { id: null, name: cleanName } };
+  }
   if (resolved.needsBirthDate) return resolved;
 
   const { answers: clean, missing } = cleanAnswers(questions, answers);
@@ -2600,11 +2612,14 @@ export async function submitSurvey({ slugOrId, phase, name, birthDate, idNumber,
     if (!day) throw badRequest('請選你參加的是哪一天。');
   }
 
-  const existing = await repo.findResponse(activity.id, resolved.student.id, phase, day?.id || '');
+  const existing = resolved.guest
+    ? await repo.findGuestResponse(activity.id, cleanName, phase, day?.id || '')
+    : await repo.findResponse(activity.id, resolved.student.id, phase, day?.id || '');
   await repo.upsertResponse({
     id: existing?.id || newId(),
     activityId: activity.id,
     studentId: resolved.student.id,
+    guestName: resolved.guest ? cleanName : '',
     phase,
     sessionId: day?.id || '',
     answers: clean,
@@ -2645,7 +2660,7 @@ export async function surveyResults(slugOrId) {
   const byStudent = new Map();
   for (const r of responses) {
     if (!byStudent.has(r.studentId)) {
-      byStudent.set(r.studentId, { studentId: r.studentId, name: r.name, pre: null, post: null, posts: [] });
+      byStudent.set(r.studentId, { studentId: r.studentId, name: r.name, guest: r.guest, pre: null, post: null, posts: [] });
     }
     const p = byStudent.get(r.studentId);
     if (r.phase === 'post') {
@@ -2685,6 +2700,7 @@ export async function surveyResults(slugOrId) {
     activity: {
       id: activity.id, slug: activity.slug, title: activity.title,
       preSurveyOpen: activity.preSurveyOpen, postSurveyOpen: activity.postSurveyOpen,
+      surveyGuests: activity.surveyGuests,
     },
     questions: questions.map((q) => ({
       id: q.id, text: q.text, type: q.type, options: q.options, phase: q.phase, category: q.category,
@@ -2710,6 +2726,8 @@ export async function surveyResults(slugOrId) {
     people: people.map((p) => ({
       studentId: p.studentId,
       name: p.name,
+      // 沒報名過任何活動、只留了姓名的人
+      guest: p.guest === true,
       preAt: p.pre?.submittedAt || '',
       postAt: p.post?.submittedAt || '',
       pre: p.pre?.answers || null,
