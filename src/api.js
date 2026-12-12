@@ -613,7 +613,7 @@ export async function handleApi(req, res, url) {
     });
   }
 
-  // 前後測 Excel（照園方範本的樣子：前測、後測各一張，下面接百分比表）
+  // 前後測 Excel（最前面是照園方範本的「回饋圖表」，後面接每人的回答）
   if (seg[0] === 'api' && seg[1] === 'admin' && seg[2] === 'activities'
       && seg[4] === 'survey.xlsx' && seg.length === 5 && method === 'GET') {
     requireAdmin();
@@ -626,7 +626,7 @@ export async function handleApi(req, res, url) {
       filename: `${safeFilename(activity.title)}_前後測_${todayInTaipei()}.xlsx`,
       asciiFallback: `peiliyuan-${stem}-survey.xlsx`,
       contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-      body: surveyWorkbook(await surveyResults(activity.id)),
+      body: surveyWorkbook(await surveyResults(activity.id), { title: activity.title }),
     });
   }
 

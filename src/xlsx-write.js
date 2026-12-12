@@ -172,6 +172,15 @@ export const STYLE = {
   dateTime: 18,  // 日期時間（m/d/yyyy h:mm:ss）
   small: 19,     // 小一號的字（下面那張百分比表）
   percent: 20,   // 百分比（0%，小一號的字）
+  // 前後測「回饋圖表」那張（照園方的「培你圍爐送暖回饋圖表.xlsx」量出來的，不要自己換）
+  fbText: 21,      // 新細明體 12：題目、選項名稱
+  fbTextRight: 22, // 同上，靠右（表頭的「同意」「普通」）
+  fbPercent: 23,   // 同上，0%
+  fbOpenHead: 24,  // 開放題的題目：標楷體、橘底
+  fbAnswerFirst: 25, // 開放題回答的第一列（淡灰底）
+  fbAnswerWhite: 26, // 之後白底、淡灰底輪流
+  fbAnswerGray: 27,
+  fbAnswerLast: 28,  // 最後一列（白底，底下一條深紫線）
 };
 
 const FONT_NAME = '微軟正黑體';
@@ -189,16 +198,23 @@ const OWN_STYLES = {
     `<font><sz val="9"/><color rgb="FF808080"/><name val="${FONT_NAME}"/></font>`,
     `<font><b/><sz val="12"/><name val="${FONT_NAME}"/></font>`,
     `<font><sz val="10"/><name val="${FONT_NAME}"/></font>`,
+    '<font><sz val="12"/><color theme="1"/><name val="PMingLiu"/><family val="1"/><charset val="136"/></font>',
+    '<font><sz val="12"/><color theme="1"/><name val="DFKai-SB"/><family val="4"/><charset val="136"/></font>',
+    '<font><sz val="10"/><color rgb="FF434343"/><name val="Roboto"/></font>',
   ],
   fills: [
     '<fill><patternFill patternType="none"/></fill>',
     '<fill><patternFill patternType="gray125"/></fill>',
-    ...['FFFFFF00', 'FFFFC000', 'FFFFD965', 'FF92D050', 'FF7F7F7F', 'FFD0CECE', 'FFFEF2CB', 'FF595959']
+    ...['FFFFFF00', 'FFFFC000', 'FFFFD965', 'FF92D050', 'FF7F7F7F', 'FFD0CECE', 'FFFEF2CB', 'FF595959', 'FFF8F9FA', 'FFFFFFFF']
       .map((rgb) => `<fill><patternFill patternType="solid"><fgColor rgb="${rgb}"/><bgColor indexed="64"/></patternFill></fill>`),
   ],
   borders: [
     '<border><left/><right/><top/><bottom/><diagonal/></border>',
     '<border><left style="thin"/><right style="thin"/><top style="thin"/><bottom style="thin"/><diagonal/></border>',
+    // 開放題回答那一格的框線（原檔是從 Google 試算表貼過來的，框線顏色跟底色接近，看起來像一條條橫線）
+    ...[['F8F9FA', 'F8F9FA', 'F8F9FA'], ['FFFFFF', 'CCCCCC', 'F8F9FA'], ['F8F9FA', 'CCCCCC', 'F8F9FA'], ['FFFFFF', 'CCCCCC', '442F65']]
+      .map(([side, top, bottom]) => `<border><left style="medium"><color rgb="FF${side}"/></left><right style="medium"><color rgb="FF${side}"/></right>`
+        + `<top style="medium"><color rgb="FF${top}"/></top><bottom style="medium"><color rgb="FF${bottom}"/></bottom><diagonal/></border>`),
   ],
   cellXfs: [
     '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>',
@@ -222,6 +238,14 @@ const OWN_STYLES = {
     '<xf numFmtId="177" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>',
     '<xf numFmtId="0" fontId="5" fillId="0" borderId="0" xfId="0" applyFont="1"/>',
     '<xf numFmtId="9" fontId="5" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1"/>',
+    '<xf numFmtId="0" fontId="6" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment vertical="center"/></xf>',
+    '<xf numFmtId="0" fontId="6" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>',
+    '<xf numFmtId="9" fontId="6" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1" applyAlignment="1"><alignment vertical="center"/></xf>',
+    '<xf numFmtId="0" fontId="7" fillId="3" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf>',
+    '<xf numFmtId="0" fontId="8" fillId="10" borderId="2" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf>',
+    '<xf numFmtId="0" fontId="8" fillId="11" borderId="3" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf>',
+    '<xf numFmtId="0" fontId="8" fillId="10" borderId="4" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf>',
+    '<xf numFmtId="0" fontId="8" fillId="11" borderId="5" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf>',
   ],
   cellStyleXf: '<xf numFmtId="0" fontId="0" fillId="0" borderId="0"/>',
 };
@@ -386,11 +410,24 @@ export class Sheet {
    * freezeRows：最上面幾列凍結（捲動時表頭一直看得到）。
    * gridLines：要不要顯示格線（沒有框線的表格才需要）。
    */
-  constructor(name = '工作表1', { template = null, freezeRows = 0, gridLines = false } = {}) {
+  /*
+   * zoom：打開時的檢視比例（%）。
+   * defaultRowHeight／defaultColWidth：沒特別設定的列高、欄寬。
+   * fitToWidth：列印時整張縮到一頁寬（月報要；照抄別人範本的表不一定要）。
+   */
+  constructor(name = '工作表1', {
+    template = null, freezeRows = 0, gridLines = false,
+    zoom = null, defaultRowHeight = 18, defaultColWidth = null, fitToWidth = true,
+  } = {}) {
     this.name = name;
     this.template = template;
     this.freezeRows = freezeRows;
     this.gridLines = gridLines;
+    this.zoom = zoom;
+    this.defaultRowHeight = defaultRowHeight;
+    this.defaultColWidth = defaultColWidth;
+    this.fitToWidth = fitToWidth;
+    this.charts = [];
     this.cells = new Map();     // ref → { row, col, value, style, type }
     this.merges = [];
     this.columns = new Map();   // 欄名 → 寬度
@@ -455,6 +492,16 @@ export class Sheet {
 
   height(row, value) {
     this.rowHeights.set(Number(row), value);
+    return this;
+  }
+
+  /**
+   * 放一張橫條圖（百分比堆疊），見 chartXml()。
+   * spec：{ title, at: { col, row, colOff, rowOff }（從 0 算）, width, height（EMU）,
+   *         categories: { ref, values }, series: [{ name, color, ref, values }] }
+   */
+  chart(spec) {
+    this.charts.push(spec);
     return this;
   }
 
@@ -546,14 +593,17 @@ export class Sheet {
       : '';
 
     const head = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
-      + '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">\n';
+      + '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" '
+      + 'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">\n';
+    // 圖表放在 drawing 裡，drawing 的編號由 Workbook 決定（這張自己的關聯表裡固定叫 rId1）
+    const drawing = this.charts.length ? '<drawing r:id="rId1"/>' : '';
     // 元素順序不能改：sheetPr → sheetViews → sheetFormatPr → cols → sheetData → mergeCells → 列印
     if (this.template) {
       const t = this.template.sheet;
       const view = selected ? t.sheetView.replace('<sheetView', '<sheetView tabSelected="1"') : t.sheetView;
       return `${head}${t.sheetPr}<sheetViews>${view}</sheetViews>${t.sheetFormatPr}`
         + `<cols>${t.cols.join('')}</cols><sheetData>${rows}</sheetData>${merges}`
-        + `${t.printOptions}${t.pageMargins}${t.pageSetup}</worksheet>`;
+        + `${t.printOptions}${t.pageMargins}${t.pageSetup}${drawing}</worksheet>`;
     }
 
     const cols = [...this.columns.entries()].map(([name, width]) => {
@@ -564,16 +614,19 @@ export class Sheet {
       ? `<pane ySplit="${this.freezeRows}" topLeftCell="A${this.freezeRows + 1}" activePane="bottomLeft" state="frozen"/>`
         + '<selection pane="bottomLeft"/>'
       : '';
-    return `${head}<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>
-<sheetViews><sheetView workbookViewId="0"${this.gridLines ? '' : ' showGridLines="0"'}${selected ? ' tabSelected="1"' : ''}>${pane}</sheetView></sheetViews>
-<sheetFormatPr defaultRowHeight="18"/>
+    const zoom = this.zoom ? ` zoomScale="${this.zoom}" zoomScaleNormal="${this.zoom}"` : '';
+    const defaults = `${this.defaultColWidth ? ` defaultColWidth="${this.defaultColWidth}"` : ''} defaultRowHeight="${this.defaultRowHeight}"`;
+    const fit = this.fitToWidth;
+    return `${head}${fit ? '<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>' : ''}
+<sheetViews><sheetView workbookViewId="0"${this.gridLines ? '' : ' showGridLines="0"'}${selected ? ' tabSelected="1"' : ''}${zoom}>${pane}</sheetView></sheetViews>
+<sheetFormatPr${defaults}/>
 ${cols ? `<cols>${cols}</cols>` : ''}
 <sheetData>${rows}</sheetData>
 ${merges}
-<printOptions horizontalCentered="1"/>
+${fit ? '<printOptions horizontalCentered="1"/>' : ''}
 <pageMargins left="0.3" right="0.3" top="0.5" bottom="0.5" header="0.3" footer="0.3"/>
-<pageSetup orientation="landscape" fitToWidth="1" fitToHeight="0" paperSize="9"/>
-</worksheet>`;
+<pageSetup orientation="landscape"${fit ? ' fitToWidth="1" fitToHeight="0"' : ''} paperSize="9"/>
+${drawing}</worksheet>`;
   }
 
   /** 只有這一張的 .xlsx（Buffer）。 */
@@ -581,6 +634,57 @@ ${merges}
     return new Workbook({ template: this.template }).add(this).build();
   }
 }
+
+// ---------------------------------------------------------------- 圖表
+
+/*
+ * 只做前後測「回饋圖表」要的那一種：橫條、百分比堆疊、題目由上往下排、圖例在下面。
+ * 樣子照園方那份「培你圍爐送暖回饋圖表.xlsx」裡的圖（Google 試算表做的）抄過來。
+ * 每個數列都附一份算好的值（cache），手機預覽、Google 試算表這些不會自己重算的地方也畫得出來。
+ */
+function textRun(text, { size = null, color = '000000', scheme = null } = {}) {
+  const fill = scheme ? `<a:schemeClr val="${scheme}"/>` : `<a:srgbClr val="${color}"/>`;
+  return `<a:rPr lang="zh-TW" altLang="en-US"${size ? ` sz="${size}"` : ''} b="0" i="0"><a:solidFill>${fill}</a:solidFill>`
+    + `<a:latin typeface="+mn-lt"/></a:rPr><a:t>${escapeXml(text)}</a:t>`;
+}
+
+const axisText = (color = '000000') => '<c:txPr><a:bodyPr/><a:lstStyle/><a:p><a:pPr lvl="0">'
+  + `<a:defRPr sz="900" b="0" i="0"><a:solidFill><a:srgbClr val="${color}"/></a:solidFill><a:latin typeface="+mn-lt"/></a:defRPr>`
+  + '</a:pPr><a:endParaRPr lang="zh-TW"/></a:p></c:txPr>';
+
+export function chartXml(spec) {
+  const strCache = (values) => `<c:strCache><c:ptCount val="${values.length}"/>${
+    values.map((v, i) => `<c:pt idx="${i}"><c:v>${escapeXml(v)}</c:v></c:pt>`).join('')}</c:strCache>`;
+  const numCache = (values) => `<c:numCache><c:formatCode>0%</c:formatCode><c:ptCount val="${values.length}"/>${
+    values.map((v, i) => `<c:pt idx="${i}"><c:v>${Number(v) || 0}</c:v></c:pt>`).join('')}</c:numCache>`;
+  const cat = `<c:cat><c:strRef><c:f>${escapeXml(spec.categories.ref)}</c:f>${strCache(spec.categories.values)}</c:strRef></c:cat>`;
+  const series = spec.series.map((s, i) => `<c:ser><c:idx val="${i}"/><c:order val="${i}"/>`
+    + `<c:tx><c:v>${escapeXml(s.name)}</c:v></c:tx>`
+    + `<c:spPr><a:solidFill><a:srgbClr val="${s.color}"/></a:solidFill><a:ln cmpd="sng"><a:solidFill><a:srgbClr val="000000"/></a:solidFill></a:ln></c:spPr>`
+    + `<c:invertIfNegative val="0"/>${cat}`
+    + `<c:val><c:numRef><c:f>${escapeXml(s.ref)}</c:f>${numCache(s.values)}</c:numRef></c:val></c:ser>`).join('');
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><c:date1904 val="0"/><c:lang val="zh-TW"/><c:roundedCorners val="0"/><c:style val="2"/><c:chart><c:title><c:tx><c:rich><a:bodyPr/><a:lstStyle/><a:p><a:pPr lvl="0"><a:defRPr sz="1400" b="0" i="0"><a:solidFill><a:srgbClr val="757575"/></a:solidFill><a:latin typeface="+mn-lt"/></a:defRPr></a:pPr><a:r>${textRun(spec.title, { size: 1400, scheme: 'tx1' })}</a:r></a:p></c:rich></c:tx><c:overlay val="0"/></c:title><c:autoTitleDeleted val="0"/><c:plotArea><c:layout/><c:barChart><c:barDir val="bar"/><c:grouping val="percentStacked"/><c:varyColors val="0"/>${series}<c:dLbls><c:showLegendKey val="0"/><c:showVal val="0"/><c:showCatName val="0"/><c:showSerName val="0"/><c:showPercent val="0"/><c:showBubbleSize val="0"/></c:dLbls><c:gapWidth val="150"/><c:overlap val="100"/><c:axId val="111790122"/><c:axId val="743977277"/></c:barChart><c:catAx><c:axId val="111790122"/><c:scaling><c:orientation val="maxMin"/></c:scaling><c:delete val="0"/><c:axPos val="l"/><c:numFmt formatCode="General" sourceLinked="1"/><c:majorTickMark val="none"/><c:minorTickMark val="none"/><c:tickLblPos val="nextTo"/>${axisText()}<c:crossAx val="743977277"/><c:crosses val="autoZero"/><c:auto val="1"/><c:lblAlgn val="ctr"/><c:lblOffset val="100"/><c:noMultiLvlLbl val="1"/></c:catAx><c:valAx><c:axId val="743977277"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="b"/><c:majorGridlines><c:spPr><a:ln><a:solidFill><a:srgbClr val="B7B7B7"/></a:solidFill></a:ln></c:spPr></c:majorGridlines><c:numFmt formatCode="0%" sourceLinked="1"/><c:majorTickMark val="none"/><c:minorTickMark val="none"/><c:tickLblPos val="nextTo"/><c:spPr><a:ln/></c:spPr>${axisText()}<c:crossAx val="111790122"/><c:crosses val="max"/><c:crossBetween val="between"/></c:valAx></c:plotArea><c:legend><c:legendPos val="b"/><c:overlay val="0"/>${axisText('1A1A1A')}</c:legend><c:plotVisOnly val="1"/><c:dispBlanksAs val="zero"/></c:chart><c:printSettings><c:headerFooter/><c:pageMargins b="0.75" l="0.7" r="0.7" t="0.75" header="0.3" footer="0.3"/><c:pageSetup/></c:printSettings></c:chartSpace>`;
+}
+
+/** 一張工作表上的圖表放在哪裡（drawingN.xml）；chartIds 是這幾張圖在整本裡的編號。 */
+function drawingXml(charts, chartIds) {
+  const anchors = charts.map((spec, i) => {
+    const at = { col: 0, row: 0, colOff: 0, rowOff: 0, ...spec.at };
+    return `<xdr:oneCellAnchor><xdr:from><xdr:col>${at.col}</xdr:col><xdr:colOff>${at.colOff}</xdr:colOff>`
+      + `<xdr:row>${at.row}</xdr:row><xdr:rowOff>${at.rowOff}</xdr:rowOff></xdr:from>`
+      + `<xdr:ext cx="${spec.width}" cy="${spec.height}"/>`
+      + `<xdr:graphicFrame macro=""><xdr:nvGraphicFramePr><xdr:cNvPr id="${i + 2}" name="Chart ${chartIds[i]}" title="圖表"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr>`
+      + '<xdr:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></xdr:xfrm><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart">'
+      + `<c:chart xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" r:id="rId${i + 1}"/></a:graphicData></a:graphic></xdr:graphicFrame>`
+      + '<xdr:clientData fLocksWithSheet="0"/></xdr:oneCellAnchor>';
+  }).join('');
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">${anchors}</xdr:wsDr>`;
+}
+
+const REL_NS = 'http://schemas.openxmlformats.org/package/2006/relationships';
+const REL_TYPE = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
 
 // ---------------------------------------------------------------- 整本活頁簿
 
@@ -626,8 +730,28 @@ export class Workbook {
         ? sheet.sheetXml({ styleMap: styleMaps.get(sheet.source), selected: i === last })
         : sheet.sheetXml({ ownBase: styles.ownBase, selected: i === last }),
     ]);
-    const overrides = this.sheets.map((_, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" `
-      + 'ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>').join('');
+    // 有圖表的工作表：一張工作表一個 drawing，圖表在整本裡連續編號
+    const chartParts = [];
+    let overrides = '';
+    let drawingNo = 0;
+    let chartNo = 0;
+    this.sheets.forEach((sheet, i) => {
+      if (!(sheet instanceof Sheet) || !sheet.charts.length) return;
+      drawingNo += 1;
+      const ids = sheet.charts.map(() => { chartNo += 1; return chartNo; });
+      chartParts.push(
+        [`xl/worksheets/_rels/sheet${i + 1}.xml.rels`, `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="${REL_NS}"><Relationship Id="rId1" Type="${REL_TYPE}/drawing" Target="../drawings/drawing${drawingNo}.xml"/></Relationships>`],
+        [`xl/drawings/drawing${drawingNo}.xml`, drawingXml(sheet.charts, ids)],
+        [`xl/drawings/_rels/drawing${drawingNo}.xml.rels`, `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="${REL_NS}">${ids.map((id, k) => `<Relationship Id="rId${k + 1}" Type="${REL_TYPE}/chart" Target="../charts/chart${id}.xml"/>`).join('')}</Relationships>`],
+        ...sheet.charts.map((spec, k) => [`xl/charts/chart${ids[k]}.xml`, chartXml(spec)]),
+      );
+      overrides += `<Override PartName="/xl/drawings/drawing${drawingNo}.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>`
+        + ids.map((id) => `<Override PartName="/xl/charts/chart${id}.xml" ContentType="application/vnd.openxmlformats-officedocument.drawingml.chart+xml"/>`).join('');
+    });
+    overrides = this.sheets.map((_, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" `
+      + 'ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>').join('') + overrides;
     const sheetRels = this.sheets.map((_, i) => `<Relationship Id="rId${i + 1}" `
       + 'Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" '
       + `Target="worksheets/sheet${i + 1}.xml"/>`).join('');
@@ -661,6 +785,7 @@ ${theme ? `<Relationship Id="rId${n + 2}" Type="http://schemas.openxmlformats.or
       ['xl/styles.xml', stylesXml(styles.parts)],
       ...(theme ? [['xl/theme/theme1.xml', theme]] : []),
       ...sheetParts,
+      ...chartParts,
     ]);
   }
 }
