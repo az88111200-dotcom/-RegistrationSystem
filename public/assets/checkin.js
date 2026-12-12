@@ -12,6 +12,26 @@ const notice = $('#notice');
 const params = new URLSearchParams(location.search);
 const presetSession = params.get('session') || '';
 
+/*
+ * 平板模式（/checkin?kiosk=1）：放在報到處給大家輪流用的公用平板。
+ *   - 簽完幾秒自動回到簽到畫面，課程照樣選好，下一個人直接打名字
+ *   - 姓名欄不讓瀏覽器記，下一個人點進去才不會跳出前面的人的名字
+ *   - 就算這台平板登入過後台，也不顯示誰還沒簽到（只顯示人數）
+ *   - 藏起上面的選單，大家不會點去別的頁面；放著一陣子沒人用就自己重新整理（日期換了也會跟著換）
+ */
+const kiosk = params.get('kiosk') === '1';
+const KIOSK_BACK_SECONDS = 6;
+const KIOSK_IDLE_RELOAD_MS = 10 * 60 * 1000;
+if (kiosk) document.body.classList.add('kiosk');
+
+/** 回到簽到畫面（平板模式帶著目前選的課程） */
+function restartUrl(sessionId) {
+  if (!kiosk) return location.pathname + location.search;
+  const q = new URLSearchParams({ kiosk: '1' });
+  if (sessionId) q.set('session', sessionId);
+  return `${location.pathname}?${q}`;
+}
+
 function timeLabel(session) {
   if (!session.startTime) return '';
   return session.endTime ? `${session.startTime}-${session.endTime}` : session.startTime;
@@ -67,6 +87,8 @@ function statusPanel(status) {
     progressBar(status.signedInCount, status.registeredCount),
   );
 
+  // 公用平板不給看名字（就算這台登入過後台），工作人員要看請用自己的手機或後台
+  if (kiosk) return box;
   if (!status.staff) {
     box.append(el('p', { class: 'help', style: 'margin-top:12px' }, [
       el('span', { text: '工作人員：在這支手機登入後台之後回到這一頁，就會看到誰還沒簽到。' }),
@@ -125,11 +147,24 @@ function renderDone(result) {
       : null,
     el('div', { class: 'row', style: 'justify-content:center;margin-top:20px' }, [
       el('button', {
-        class: 'btn btn-ghost', text: '換下一個人簽到',
-        onClick: () => { location.href = location.pathname + location.search; },
+        class: kiosk ? 'btn btn-sun' : 'btn btn-ghost', text: '換下一個人簽到',
+        onClick: () => { location.href = restartUrl(result.sessionId || statusSessionId); },
       }),
     ]),
+    kiosk ? el('p', { class: 'help ck-countdown', style: 'margin:12px 0 0' }) : null,
   ]));
+  if (kiosk) {
+    // 幾秒後自己回到簽到畫面，下一個人不用按
+    let left = KIOSK_BACK_SECONDS;
+    const line = app.querySelector('.ck-countdown');
+    const tick = () => {
+      if (left <= 0) { location.href = restartUrl(result.sessionId || statusSessionId); return; }
+      line.textContent = `${left} 秒後回到簽到畫面`;
+      left -= 1;
+      setTimeout(tick, 1000);
+    };
+    tick();
+  }
   // 剛簽完的人要立刻從「還沒簽到」消失，工作人員才知道還缺誰
   statusSlot = el('div', { style: 'margin-top:18px;text-align:left' });
   app.append(statusSlot);
@@ -151,7 +186,11 @@ function buildForm(sessions, date) {
 
   select.addEventListener('change', () => refreshStatus(select.value));
 
-  const name = el('input', { id: 'ck_name', name: 'name', type: 'text', autocomplete: 'name' });
+  // 公用平板：不讓瀏覽器記名字（不然下一個人一點就看到前面每個人的名字）
+  const name = el('input', {
+    id: 'ck_name', name: kiosk ? 'ck-person' : 'name', type: 'text',
+    autocomplete: kiosk ? 'off' : 'name', autocapitalize: 'off', spellcheck: 'false',
+  });
 
   // 出生年月日平常不出現。只有遇到同名的少年、後端說分不出是誰時才展開。
   const birth = el('input', { id: 'ck_birth', name: 'birthDate', type: 'date', max: '2100-12-31' });
@@ -220,6 +259,20 @@ function buildForm(sessions, date) {
   return form;
 }
 
+/** 平板放著沒人動一陣子就重新整理一次：隔天、或後台新增了場次，不用有人去按 */
+function watchIdle() {
+  let timer;
+  const arm = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      const typing = $('#ck_name')?.value.trim();
+      if (typing) arm(); else location.href = restartUrl($('#ck_session')?.value || presetSession);
+    }, KIOSK_IDLE_RELOAD_MS);
+  };
+  ['input', 'change', 'pointerdown', 'keydown'].forEach((type) => document.addEventListener(type, arm, { passive: true }));
+  arm();
+}
+
 (async () => {
   try {
     const { date, sessions } = await api('/api/checkin/sessions');
@@ -230,6 +283,7 @@ function buildForm(sessions, date) {
         el('strong', { text: '今天沒有課程' }),
         `${formatDate(date)} 沒有安排活動。如果時間不對，請找現場社工協助。`,
       ]));
+      if (kiosk) watchIdle();
       return;
     }
 
@@ -245,6 +299,7 @@ function buildForm(sessions, date) {
     // 只有一堂課的時候直接選好，少年連下拉都不用點
     if (sessions.length === 1) $('#ck_session').value = sessions[0].id;
     $('#ck_name').focus();
+    if (kiosk) watchIdle();
     await refreshStatus($('#ck_session').value);
   } catch (err) {
     app.innerHTML = '';

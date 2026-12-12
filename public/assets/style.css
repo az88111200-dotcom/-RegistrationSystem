@@ -144,6 +144,11 @@ a:hover { color: var(--leaf-900); }
 
 /* 導覽：粗字貼紙，現在在哪一頁就是黃底黑框 */
 .site-nav { display: flex; gap: 6px; flex-wrap: wrap; }
+/* 簽到頁的平板模式（/checkin?kiosk=1）：沒有選單、點 logo 也不會跑走，字大一點 */
+.kiosk .site-nav { display: none; }
+.kiosk .brand { pointer-events: none; }
+.kiosk #ck_name, .kiosk #ck_session { font-size: 1.25rem; min-height: 56px; }
+.kiosk .ck-countdown { font-size: 1rem; }
 .site-nav a,
 .nav-more > summary {
   padding: 6px 14px; border-radius: var(--radius-sm); font-size: .95rem;

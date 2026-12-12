@@ -168,6 +168,30 @@ function render() {
   );
 }
 
+/** 報到處的公用平板：打開平板模式的網址，加到主畫面 */
+function tabletCard() {
+  const url = `${baseUrl()}/checkin?kiosk=1`;
+  return el('div', { class: 'card' }, [
+    el('h2', { class: 'section-title', style: 'margin-top:0', text: '📱 公用平板簽到' }),
+    el('p', { class: 'help', style: 'margin:0 0 10px' },
+      '在報到處放一台平板讓大家輪流簽到：用平板打開下面這個網址，再「加到主畫面」，之後點圖示就開。'),
+    el('ul', { class: 'help', style: 'margin:0 0 12px;padding-left:1.2em' }, [
+      el('li', { text: '簽完 6 秒自動回到簽到畫面，課程照樣選好，下一個人直接打名字。' }),
+      el('li', { text: '不會記住前面的人打過的名字，也不顯示誰還沒簽到（只顯示人數）。' }),
+      el('li', { text: '上面沒有選單，大家不會點去別的頁面；放著 10 分鐘沒人用會自己重新整理，隔天會自動換成當天的課。' }),
+      el('li', { text: '這台平板請不要登入後台（會被拿去看到別人的資料）。要看誰還沒簽到，用自己的手機或電腦開後台。' }),
+    ]),
+    el('p', { class: 'help', style: 'margin:0 0 10px;word-break:break-all', text: url }),
+    el('div', { class: 'row' }, [
+      el('a', { class: 'btn', href: '/checkin?kiosk=1', target: '_blank', rel: 'noopener', text: '開啟平板模式 ↗' }),
+      el('button', {
+        class: 'btn btn-ghost', text: '複製平板網址',
+        onClick: (event) => copyLink(event.currentTarget, url, { idleText: '複製平板網址', promptText: '請複製這個網址：' }),
+      }),
+    ]),
+  ]);
+}
+
 /** 今天有哪些課會出現在簽到頁上，讓工作人員先確認一次。 */
 function todayPanel(date, sessions) {
   if (!sessions.length) {
@@ -205,6 +229,8 @@ function todayPanel(date, sessions) {
   root.innerHTML = '';
 
   const todaySlot = el('div', {}, el('p', { class: 'loading', text: '載入中…' }));
+  const tabletSlot = el('div', {});
+  const drawTablet = () => tabletSlot.replaceChildren(tabletCard());
 
   root.append(
     adminHeader('/admin/checkin'),
@@ -215,6 +241,7 @@ function todayPanel(date, sessions) {
       ]),
       notice,
       card,
+      tabletSlot,
       el('div', { class: 'card' }, [
         el('h2', { class: 'section-title', style: 'margin-top:0', text: '掃碼之後會看到什麼' }),
         el('p', { class: 'help', style: 'margin:0 0 14px' },
@@ -225,6 +252,7 @@ function todayPanel(date, sessions) {
     ]),
   );
   render();
+  drawTablet();
 
   // 先問後端正式網址是哪一個，拿到就重畫（工作人員從預覽網址開後台也不會印錯）
   try {
@@ -232,6 +260,7 @@ function todayPanel(date, sessions) {
     if (site.baseUrl) {
       serverBase = site.baseUrl;
       render();
+      drawTablet();
     }
   } catch {
     // 問不到就沿用現在的網址，頁面上的警告還是會提醒工作人員
