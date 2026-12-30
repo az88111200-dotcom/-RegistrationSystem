@@ -131,6 +131,42 @@ function openDetail(row) {
   dialog.showModal();
 }
 
+/** 某一堂的簽到表網址（一天一張） */
+const signinUrl = (sessionId) => `/api/admin/activities/${encodeURIComponent(activityId)}/signin.docx`
+  + (sessionId ? `?session=${encodeURIComponent(sessionId)}` : '');
+
+/** 下載簽到表：只有一堂就直接下載；好幾堂的話列出每一天，各自下載 */
+async function openSignin() {
+  hideNotice(notice);
+  let sessions;
+  try {
+    ({ sessions } = await api(`/api/admin/activities/${encodeURIComponent(activityId)}/sessions`));
+  } catch (err) {
+    showNotice(notice, 'error', err.message);
+    return;
+  }
+  if (sessions.length <= 1) {
+    location.href = signinUrl(sessions[0]?.id || '');
+    return;
+  }
+  const dialog = el('dialog');
+  const close = () => { dialog.close(); dialog.remove(); };
+  dialog.append(
+    el('div', { class: 'dlg-head', text: '下載簽到表' }),
+    el('div', { class: 'dlg-body' }, [
+      el('p', { class: 'help', style: 'margin:0 0 12px', text: '一天一張，每張只印那一堂正取的人。要哪一天就按哪一天。' }),
+      el('div', { class: 'signin-days' }, sessions.map((s) => el('a', {
+        class: 'btn btn-ghost', href: signinUrl(s.id), download: '',
+        text: `⬇ ${formatDate(s.date)}${s.startTime ? `　${s.startTime}${s.endTime ? `-${s.endTime}` : ''}` : ''}${s.title ? `　${s.title}` : ''}`,
+      }))),
+    ]),
+    el('div', { class: 'dlg-foot' }, [el('button', { class: 'btn btn-ghost', type: 'button', text: '關閉', onClick: close })]),
+  );
+  dialog.addEventListener('cancel', close);
+  document.body.append(dialog);
+  dialog.showModal();
+}
+
 async function removeRegistration(row) {
   hideNotice(notice);
   const ok = await confirmDelete({
@@ -530,7 +566,6 @@ function openImportRoster() {
 
 let downloadLink;
 let insuranceLink;
-let signinLink;
 
 /**
  * 重新讀名單並重畫。
@@ -552,7 +587,6 @@ async function load() {
   if (insuranceLink) {
     insuranceLink.download = `${safeTitle}_保險名冊_${activity.eventDate}.csv`;
   }
-  if (signinLink) signinLink.download = `${safeTitle}_簽到表.docx`;
   renderHead();
   renderTable();
 }
@@ -582,19 +616,18 @@ async function load() {
     text: '⬇ 下載保險名冊（CSV）',
   });
 
-  // 補助單位要看的紙本簽到表：照園方的 Word 格式，一堂一頁，只印正取的人
-  signinLink = el('a', {
-    class: 'btn btn-ghost',
-    href: `/api/admin/activities/${encodeURIComponent(activityId)}/signin.docx`,
-    title: '照園方給補助單位的簽到表格式（Word）。一堂一頁，只印正取的人。',
-    text: '⬇ 下載簽到表（Word）',
+  // 補助單位要看的紙本簽到表：照園方的 Word 格式，一天一張，只印正取的人
+  const signinButton = el('button', {
+    class: 'btn btn-ghost', type: 'button',
+    title: '照園方給補助單位的簽到表格式（Word）。一天一張，只印正取的人。',
+    text: '⬇ 下載簽到表（Word）', onClick: openSignin,
   });
 
   const toolbar = el('div', { class: 'toolbar' }, [
     search,
     downloadLink,
     insuranceLink,
-    signinLink,
+    signinButton,
     el('button', { class: 'btn btn-ghost', text: '列印名單', onClick: () => window.print() }),
     el('button', { class: 'btn btn-ghost', text: '📥 匯入名單', onClick: openImportRoster }),
   ]);
@@ -780,7 +813,7 @@ function attendanceTable(data) {
 }
 
 /** 場次清單，每一場都能看名單、代為簽到。 */
-function sessionList(sessions) {
+function sessionList(sessions, activityId) {
   return el('div', { class: 'table-scroll' }, [
     el('table', {}, [
       el('thead', {}, el('tr', {}, [
@@ -794,6 +827,11 @@ function sessionList(sessions) {
         el('td', { class: 'num', text: String(s.attendanceCount ?? 0) }),
         el('td', {}, el('div', { class: 'row', style: 'flex-wrap:nowrap' }, [
           el('button', { class: 'btn btn-ghost btn-sm', text: '簽到名單', onClick: () => openSession(s) }),
+          // 補助單位要的紙本簽到表，這一天一張
+          el('a', {
+            class: 'btn btn-ghost btn-sm', download: '', text: '⬇ 簽到表',
+            href: `/api/admin/activities/${encodeURIComponent(activityId)}/signin.docx?session=${encodeURIComponent(s.id)}`,
+          }),
         ])),
       ]))),
     ]),
@@ -824,7 +862,7 @@ export async function renderAttendance(container, activityId) {
       el('span', { text: '。少年掃碼後會看到當天的課程自己選。' }),
     ]),
     el('h2', { class: 'section-title', text: '課程場次' }),
-    sessionList(data.sessions),
+    sessionList(data.sessions, activityId),
     el('h2', { class: 'section-title', text: '出席總覽' }),
     attendanceTable(data),
     el('h2', { class: 'section-title', text: '出席人次分佈（居住地區／年齡／身分別／性別）' }),

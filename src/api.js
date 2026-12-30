@@ -476,20 +476,23 @@ export async function handleApi(req, res, url) {
     return sendCsv(res, filename, `peiliyuan-${stem}-insurance.csv`, insuranceCsv(roster));
   }
 
-  // 紙本簽到表（Word）：照園方給補助單位的格式，一堂一頁，只印正取的人
+  // 紙本簽到表（Word）：照園方給補助單位的格式，一天一張（?session=哪一堂），只印正取的人
   if (seg[0] === 'api' && seg[1] === 'admin' && seg[2] === 'activities'
       && seg[4] === 'signin.docx' && seg.length === 5 && method === 'GET') {
     requireAdmin();
     const activity = await findActivity(decodeURIComponent(seg[3]));
     if (!activity) throw notFound('找不到這個活動。');
-    const stem = activity.slug === activity.eventDate
-      ? activity.slug
-      : `${activity.slug}-${activity.eventDate}`;
+    const all = await signinPages(activity);
+    const wanted = url.searchParams.get('session') || '';
+    // 沒指定哪一堂：只有一堂的活動就是那一堂；好幾堂的話要選一天
+    const page = wanted ? all.find((p) => p.sessionId === wanted) : (all.length === 1 ? all[0] : null);
+    if (!page) throw badRequest(wanted ? '找不到這一堂。' : '這個活動有好幾堂，請選要下載哪一天的簽到表。');
+    const date = page.date || activity.eventDate;
     return sendFile(res, {
-      filename: `${safeFilename(activity.title)}_簽到表.docx`,
-      asciiFallback: `peiliyuan-${stem}-signin.docx`,
+      filename: `${safeFilename(activity.title)}_簽到表_${date}.docx`,
+      asciiFallback: `peiliyuan-signin-${date}.docx`,
       contentType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-      body: signinDocx(await signinPages(activity)),
+      body: signinDocx([page]),
     });
   }
 
