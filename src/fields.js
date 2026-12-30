@@ -40,7 +40,7 @@ export const STUDENT_FIELDS = [
   },
   {
     key: 'familyStatus', label: '特殊家庭狀況', type: 'checkbox', required: false,
-    group: 'student', options: ['低收入戶/中低收入戶', '單親', '無'], other: true,
+    group: 'student', options: ['低收入戶/中低收入戶', '單親', '隔代教養', '無'], other: true,
   },
   {
     key: 'school', label: '就讀學校', type: 'text', required: true,

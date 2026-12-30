@@ -1489,6 +1489,10 @@ export async function monthlyReport(input = {}) {
   const districtOrder = new Map(NTPC_DISTRICTS.map((d, i) => [d, i]));
   stats.byDistrict.sort((a, b) => (districtOrder.get(a.key) ?? 999) - (districtOrder.get(b.key) ?? 999));
   stats.byAge.sort((a, b) => ageOrder(a.key) - ageOrder(b.key));
+  // 家庭型態：補登的人次沒有家庭資料，只算系統裡有的；順序固定，每個月的表長得一樣
+  const familyOrder = ['雙親', '單親', '隔代教養', '（未填）'];
+  stats.byFamily = mergeInto(stats.byFamily || [], [])
+    .sort((a, b) => familyOrder.indexOf(a.key) - familyOrder.indexOf(b.key));
 
   // 系統算出來的與工作人員手動填的分開放，最後再加總 ——
   // 交出去的數字才講得清楚哪些有簽到紀錄可查、哪些是人工補的
@@ -1529,6 +1533,7 @@ export async function monthlyReport(input = {}) {
     byDistrict: stats.byDistrict,
     byAge: stats.byAge,
     byIdentity: stats.byIdentity,
+    byFamily: stats.byFamily,
     /*
      * 本期活動明細（出席基準）：一堂課一列，補登的也列進來 ——
      * 跟社會局月報的活動明細是同一份名單。補登的沒有日期就排最後。

@@ -785,6 +785,21 @@ const AGE_AT_SESSION = `
     ELSE date_part('year', age(ss.session_date, s.birth_date))::int::text
   END`;
 
+/**
+ * 家庭型態（月報統計的「家庭型態人次」）。報名表沒有直接問雙親，用「特殊家庭狀況」那一題推：
+ *   勾了「隔代教養」（或在「其他」寫了隔代教養）→ 隔代教養
+ *   勾了「單親」→ 單親（兩個都勾的算隔代教養，一個人只算進一格，加起來才等於總人次）
+ *   這一題有填、但兩個都沒勾 → 雙親
+ *   這一題沒填 → （未填）
+ */
+const FAMILY_TYPE = `
+  CASE
+    WHEN COALESCE(s.profile->>'familyStatus', '') IN ('', '[]') THEN ''
+    WHEN s.profile->>'familyStatus' LIKE '%隔代%' THEN '隔代教養'
+    WHEN s.profile->>'familyStatus' LIKE '%單親%' THEN '單親'
+    ELSE '雙親'
+  END`;
+
 /** 依某個欄位分組計算人次。 */
 async function countBy(expr, filter) {
   const { clause, params } = reportFilter(filter);
@@ -809,10 +824,11 @@ export async function reportStats(filter) {
 
   const isAttendance = filter.basis === 'attendance';
 
-  const [byDistrict, byAge, byIdentity, totals, activities] = await Promise.all([
+  const [byDistrict, byAge, byIdentity, byFamily, totals, activities] = await Promise.all([
     countBy("s.profile->>'district'", filter),
     countBy('r.age_at_event', filter),
     countBy("s.profile->>'identityType'", filter),
+    countBy(FAMILY_TYPE, filter),
     query(
       `SELECT COUNT(*)::int AS registrations,
               COUNT(DISTINCT ${isAttendance ? 't.student_id' : 'r.student_id'})::int AS people,
@@ -862,7 +878,7 @@ export async function reportStats(filter) {
     })(),
   ]);
 
-  return { byDistrict, byAge, byIdentity, totals, activities };
+  return { byDistrict, byAge, byIdentity, byFamily, totals, activities };
 }
 
 /**

@@ -76,7 +76,7 @@ function periodOptions(months) {
  * 人次可能來自兩邊：線上報名簽到（系統自己算的）與手動補登（社工填的）。
  * 兩邊都有的時候才拆成兩欄 —— 沒有補登的月份多兩欄只是噪音。
  */
-function distributionTable(title, rows) {
+function distributionTable(title, rows, note = '') {
   const num = (v) => Number(v) || 0;
   const total = rows.reduce((sum, r) => sum + num(r.count), 0);
   const split = rows.some((r) => num(r.manual) > 0);
@@ -134,6 +134,7 @@ function distributionTable(title, rows) {
       ]),
     ]),
   ]));
+  if (note) card.append(el('p', { class: 'help', style: 'margin:10px 0 0', text: note }));
   return card;
 }
 
@@ -148,13 +149,17 @@ function distributions(report) {
     ['居住地區人次', report.byDistrict],
     ['年齡人次', report.byAge],
     ['身分別人次', report.byIdentity],
+    // 從報名表的「特殊家庭狀況」推：勾隔代教養→隔代教養、勾單親→單親、有填但都沒勾→雙親
+    ['家庭型態人次', report.byFamily || [],
+      '看報名表的「特殊家庭狀況」：勾隔代教養的算隔代教養、勾單親的算單親（兩個都勾算隔代教養），'
+      + '有填但兩個都沒勾的算雙親，沒填這一題的算未填。補登的人次沒有家庭資料，不算進這張表。'],
   ];
   if (tables.every(([, rows]) => !rows.length)) {
     return [el('p', { class: 'help', style: 'margin:18px 0' },
       '這個月沒有簽到紀錄，補登時也還沒填居住地區與年齡，'
-      + '所以沒有居住地區／年齡／身分別的分佈。')];
+      + '所以沒有居住地區／年齡／身分別／家庭型態的分佈。')];
   }
-  return tables.map(([title, rows]) => distributionTable(title, rows));
+  return tables.map(([title, rows, note]) => distributionTable(title, rows, note));
 }
 
 function activityTable(activities) {
@@ -341,7 +346,7 @@ async function load() {
     manualSection(report),
     el('h2', { class: 'section-title', text: '月報其他欄位' }),
     extrasSlot,
-    el('h2', { class: 'section-title', text: '居住地區／年齡／身分別人次' }),
+    el('h2', { class: 'section-title', text: '居住地區／年齡／身分別／家庭型態人次' }),
     ...distributions(report),
     el('h2', { class: 'section-title', text: '本期活動明細' }),
     // 出席基準一堂課一列；依活動舉辦月份看報名人次時，報名是整個活動算一次，維持一個活動一列

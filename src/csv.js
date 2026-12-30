@@ -166,6 +166,7 @@ export function reportCsv(report) {
     ['居住地區人次', report.byDistrict],
     ['年齡人次', report.byAge],
     ['身分別人次', report.byIdentity],
+    ['家庭型態人次', report.byFamily || []],
   ]) {
     push('');
     push(title);
