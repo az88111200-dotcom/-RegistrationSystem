@@ -10,6 +10,7 @@ import {
 import { PUBLIC_BASE_URL } from './config.js';
 import { shortLinkFor, resolveShortCode } from './shortlink.js';
 import { surveyWorkbook } from './survey-xlsx.js';
+import { signinDocx } from './signin-docx.js';
 import {
   EQUIPMENT, ACTIVITY_TYPES, RULES_TEXT, RULES_AGREEMENT, OPENING_TEXT, PUBLIC_ONLY_HIDDEN,
   publicWindow, publicNotice,
@@ -24,7 +25,7 @@ import {
 import {
   listActivities, activityMonths, findActivity, createActivity, updateActivity, deleteActivity,
   clashesForStudent,
-  lookupStudent, register, deleteRegistration, setRegistrationNote, buildRoster,
+  lookupStudent, register, deleteRegistration, setRegistrationNote, buildRoster, signinPages,
   searchStudents, findStudentById, updateStudent, deleteStudent, hasRegistered,
   studentHistory, stats, monthlyReport, bureauMonthlySheet,
   bureauArchiveStatus, saveBureauArchive, deleteBureauArchive, listSessions, replaceSessions, removeSession,
@@ -473,6 +474,23 @@ export async function handleApi(req, res, url) {
       : `${activity.slug}-${activity.eventDate}`;
     const roster = await buildRoster(activity);
     return sendCsv(res, filename, `peiliyuan-${stem}-insurance.csv`, insuranceCsv(roster));
+  }
+
+  // 紙本簽到表（Word）：照園方給補助單位的格式，一堂一頁，只印正取的人
+  if (seg[0] === 'api' && seg[1] === 'admin' && seg[2] === 'activities'
+      && seg[4] === 'signin.docx' && seg.length === 5 && method === 'GET') {
+    requireAdmin();
+    const activity = await findActivity(decodeURIComponent(seg[3]));
+    if (!activity) throw notFound('找不到這個活動。');
+    const stem = activity.slug === activity.eventDate
+      ? activity.slug
+      : `${activity.slug}-${activity.eventDate}`;
+    return sendFile(res, {
+      filename: `${safeFilename(activity.title)}_簽到表.docx`,
+      asciiFallback: `peiliyuan-${stem}-signin.docx`,
+      contentType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      body: signinDocx(await signinPages(activity)),
+    });
   }
 
   // 單一活動的名冊下載

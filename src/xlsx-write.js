@@ -31,7 +31,7 @@ function crc32(buf) {
 }
 
 /** 把 [檔名, 內容] 的清單壓成一個 zip。 */
-function zip(entries) {
+export function zip(entries) {
   const parts = [];
   const central = [];
   let offset = 0;

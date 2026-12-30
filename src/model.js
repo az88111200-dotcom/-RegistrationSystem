@@ -1306,6 +1306,26 @@ export async function buildRoster(activity) {
   });
 }
 
+/**
+ * 紙本簽到表要印的內容：一堂一頁，每頁是那一堂正取的人（照報名先後）。
+ * 選天數報名的活動，每一天只列那天正取的人；候補、不錄取都不印。
+ * 活動還沒建場次的話，就用活動日期、時間印一頁。
+ */
+export async function signinPages(activity) {
+  const [roster, sessions] = await Promise.all([buildRoster(activity), repo.sessionsOf(activity.id)]);
+  const confirmed = roster.filter((r) => r.status === 'confirmed');
+  const namesFor = (sessionId) => (activity.pickDays
+    ? roster.filter((r) => !r.rejected && r.days.some((d) => d.sessionId === sessionId && d.status === 'confirmed'))
+    : confirmed).map((r) => r.name);
+  if (!sessions.length) {
+    const [startTime = '', endTime = ''] = String(activity.eventTime || '').split(/\s*[-~～－]\s*/);
+    return [{ title: activity.title, date: activity.eventDate, startTime, endTime, names: namesFor('') }];
+  }
+  return sessions.map((s) => ({
+    title: activity.title, date: s.date, startTime: s.startTime, endTime: s.endTime, names: namesFor(s.id),
+  }));
+}
+
 /** 某位學生報名過哪些活動，後台點名字時會展開。 */
 export async function studentHistory(studentId) {
   const rows = await repo.studentHistoryRows(studentId);

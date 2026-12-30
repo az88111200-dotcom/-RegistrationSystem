@@ -530,6 +530,7 @@ function openImportRoster() {
 
 let downloadLink;
 let insuranceLink;
+let signinLink;
 
 /**
  * 重新讀名單並重畫。
@@ -551,6 +552,7 @@ async function load() {
   if (insuranceLink) {
     insuranceLink.download = `${safeTitle}_保險名冊_${activity.eventDate}.csv`;
   }
+  if (signinLink) signinLink.download = `${safeTitle}_簽到表.docx`;
   renderHead();
   renderTable();
 }
@@ -580,10 +582,19 @@ async function load() {
     text: '⬇ 下載保險名冊（CSV）',
   });
 
+  // 補助單位要看的紙本簽到表：照園方的 Word 格式，一堂一頁，只印正取的人
+  signinLink = el('a', {
+    class: 'btn btn-ghost',
+    href: `/api/admin/activities/${encodeURIComponent(activityId)}/signin.docx`,
+    title: '照園方給補助單位的簽到表格式（Word）。一堂一頁，只印正取的人。',
+    text: '⬇ 下載簽到表（Word）',
+  });
+
   const toolbar = el('div', { class: 'toolbar' }, [
     search,
     downloadLink,
     insuranceLink,
+    signinLink,
     el('button', { class: 'btn btn-ghost', text: '列印名單', onClick: () => window.print() }),
     el('button', { class: 'btn btn-ghost', text: '📥 匯入名單', onClick: openImportRoster }),
   ]);
