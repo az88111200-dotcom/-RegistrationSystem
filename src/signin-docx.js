@@ -11,12 +11,32 @@
  * 原檔一頁 18 列；人多於 36 人時下一頁接著編號，每一頁上面一樣有 logo、活動名稱、活動時間。
  *
  * 格式不要在這裡改。園方換了格式，就拿新的 Word 檔跑 scripts/extract-signin-template.mjs。
+ * 唯二跟原檔不一樣、是園方後來交代的（見下面 ADJUST）：
+ *   - 右半邊的姓名置中（原檔靠左，左半邊本來就置中）
+ *   - 每張表格下面一行紅字「備註：此為線上簽到後的表」
  */
 
 import { zip } from './xlsx-write.js';
 import { PARTS, IMAGE_PATH, IMAGE, DOC } from './signin-template.js';
 
 const ROWS_PER_PAGE = 18; // 原檔就是 18 列
+
+// ---------------------------------------------------------------- 園方交代的調整
+
+/** 右半邊的姓名置中：第四格的段落加上置中 */
+function centerRightName(row) {
+  const cells = row.match(/<w:tc>[\s\S]*?<\/w:tc>/g);
+  if (!cells || cells.length !== 4 || /<w:jc /.test(cells[3])) return row;
+  return row.replace(cells[3], cells[3].replace('<w:pPr>', '<w:pPr><w:jc w:val="center"/>'));
+}
+const ROW_FIRST = centerRightName(DOC.rowFirst);
+const ROW_REST = centerRightName(DOC.rowRest);
+
+/** 表格下面的紅字備註，左邊跟表格對齊（原檔表格往右縮了 846） */
+const NOTE = '<w:p><w:pPr><w:spacing w:before="120"/><w:ind w:left="846"/>'
+  + '<w:rPr><w:rFonts w:ascii="標楷體" w:eastAsia="標楷體" w:hAnsi="標楷體"/><w:color w:val="FF0000"/><w:sz w:val="28"/><w:szCs w:val="28"/></w:rPr></w:pPr>'
+  + '<w:r><w:rPr><w:rFonts w:ascii="標楷體" w:eastAsia="標楷體" w:hAnsi="標楷體" w:hint="eastAsia"/><w:color w:val="FF0000"/><w:sz w:val="28"/><w:szCs w:val="28"/></w:rPr>'
+  + '<w:t>備註：此為線上簽到後的表</w:t></w:r></w:p>';
 
 const WEEKDAYS = ['日', '一', '二', '三', '四', '五', '六'];
 
@@ -48,7 +68,7 @@ function tableRows(names, first) {
     const [LN, LNAME] = slot(i);
     const [RN, RNAME] = slot(rows + i);
     // 原檔只有第一列設了列高，其他列照字的高度
-    xml += fill(i === 0 ? DOC.rowFirst : DOC.rowRest, { LN, LNAME, RN, RNAME });
+    xml += fill(i === 0 ? ROW_FIRST : ROW_REST, { LN, LNAME, RN, RNAME });
   }
   return xml;
 }
@@ -75,7 +95,8 @@ export function signinDocx(pages) {
     // 第二頁起從新的一頁開始（只加「段落前分頁」，其他照原檔）
     if (i > 0) title = title.replace('<w:pPr>', '<w:pPr><w:pageBreakBefore/>');
     body += title + fill(DOC.timePara, { WHEN: when }) + tableRows(p.names, p.first);
-    body += i === sheets.length - 1 ? DOC.tail : '</w:tbl>';
+    // 表格結尾＋紅字備註；最後一頁接原檔的結尾（空白段落、頁面設定）
+    body += i === sheets.length - 1 ? DOC.tail.replace('</w:tbl>', `</w:tbl>${NOTE}`) : `</w:tbl>${NOTE}`;
   });
 
   return zip([

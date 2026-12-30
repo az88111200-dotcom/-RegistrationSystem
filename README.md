@@ -671,6 +671,8 @@ node scripts/make-logo-assets.mjs
   **格式完全照園方的「0502_泰山高中淨灘簽到表.docx」**：`src/signin-template.js` 是從那份 Word 檔整份抽出來的底稿
   （logo 浮在文字後面、標楷體、欄寬、列高、一頁 18 列都是原檔的），程式只把活動名稱、時間、序號、姓名填進去，
   格式一點都不動。人多於 36 人時下一頁接著編號，每頁上面一樣有 logo 和活動名稱。
+  園方後來交代的兩個調整（`src/signin-docx.js` 的 ADJUST）：右半邊的姓名置中；每張表格下面一行紅字
+  「備註：此為線上簽到後的表」。
   園方換了簽到表格式：拿新的 Word 檔跑 `node scripts/extract-signin-template.mjs 新的簽到表.docx` 重新產生底稿。
 - **📥 匯入名單**（跟學校合辦、學校直接給名單，學生不用自己上網報名）：
   - Excel（.xlsx）或 CSV 都可以。**姓名、身分證字號、出生年月日**三欄必填，其他欄位
